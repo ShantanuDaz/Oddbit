@@ -1,8 +1,10 @@
-# Absolute Rule: Asset Library First
+# Oddbit — Agent Rules Summary
 
-See root [AGENTS.md](../AGENTS.md) for the authoritative workspace rule loaded automatically in every session.
+See root [AGENTS.md](../AGENTS.md) for the authoritative workspace rules loaded automatically in every session.
 
 Summary:
-- **Never** create ad-hoc or duplicate 3D geometry directly inside game/world/planet builders.
-- **Always** create/update the asset in `src/catalog/AssetRegistry.ts` first, then instantiate that exact library asset in the game (using `buildInstancedFromPrototype` when instancing for performance).
-- **Delete** any obsolete or mismatched asset code immediately.
+- **Game Identity:** Oddbit is a 1–5 player co-op planet-hopping exploration game (Three.js + TypeScript + React + Zustand + PeerJS, zero external 3D/audio assets). Home planet is **Solterra (Beacon Bay)**. Never reintroduce Stasis Pods, Echo, Psychic Tether, Sentry Bots, floating-island loaders, or Earth-region campaign IDs.
+- **Asset Library First:** Create/update assets in `src/catalog/AssetRegistry.ts` first, then instantiate those exact library assets in-game (using `buildInstancedFromPrototype` when instancing). Delete obsolete variants immediately.
+- **Modularity:** Keep new files focused and under ~300 lines. Put planet logic under `src/game/planets/<planet-id>/` or shared modules under `src/game/` — not directly inside `src/core/Game.ts`.
+- **Performance:** Reuse `MaterialLibrary` and `GeometryCache`, avoid per-frame allocations in update loops, pool VFX, and dispose non-shared Three.js resources on planet unload.
+- **Verification:** Always pass `npm run build` and `npm run lint` before finishing.

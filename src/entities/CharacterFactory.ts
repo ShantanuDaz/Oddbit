@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { COOP_CLOAK_ACCENTS, PALETTE } from '../core/Palette';
+import { COOP_CLOAK_ACCENTS } from '../core/Palette';
 import type { HeadStyle, HeroConfig } from '../core/types';
 import { GeometryCache } from '../graphics/GeometryCache';
 import { MaterialLibrary } from '../graphics/MaterialLibrary';
@@ -24,12 +24,6 @@ export interface HeroRig {
   ponchoMat: THREE.MeshStandardMaterial;
   tunicMat: THREE.MeshStandardMaterial;
   config: HeroConfig;
-}
-
-export interface EchoRig {
-  root: THREE.Group;
-  tailSegments: THREE.Mesh[];
-  crystalAnchor: THREE.Object3D;
 }
 
 /**
@@ -255,7 +249,7 @@ function buildSweptHairAndVisor(
 }
 
 /**
- * 2.5-Head Designer Toy Characters & Echo Spirit per CHARACTER_AND_ENTITIES.md (v2.0).
+ * 2.5-Head Designer Toy Characters & NPCs.
  */
 export const CharacterFactory = {
   createHero(config: HeroConfig): HeroRig {
@@ -535,205 +529,5 @@ export const CharacterFactory = {
       tunicMat,
       config,
     };
-  },
-
-  /**
-   * Reclining Stasis Pod Citizen (char_stasis_citizen):
-   * Uses the 2.5-head Designer Toy rig, closed peaceful dark eye-arcs, swept hair cap,
-   * muted slate-sage tunic (#6A7B8C), posed reclining comfortably inside prop_stasis_pod.
-   */
-  createStasisCitizen(): THREE.Group {
-    const root = new THREE.Group();
-    root.name = 'StasisCitizen';
-
-    const tunicMat = MaterialLibrary.getVinylMaterial('citizen-tunic', 0x6a7b8c, 0.54);
-    const trouserMat = MaterialLibrary.getVinylMaterial('citizen-trouser', 0x4b5563, 0.56);
-    const skinMat = MaterialLibrary.getVinylMaterial('hero-skin', 0xecc09e, 0.5);
-    const hairMat = MaterialLibrary.getVinylMaterial('hair-espresso', 0x242834, 0.48);
-    const eyeArcMat = MaterialLibrary.getPianoBlackMaterial();
-
-    // Reclining body group tilted peacefully back
-    const poseGroup = new THREE.Group();
-    poseGroup.rotation.x = -0.32;
-    root.add(poseGroup);
-
-    const torsoGeo = GeometryCache.getOrCreate(
-      'citizen:torso-lathe',
-      () => {
-        const pts = [
-          new THREE.Vector2(0.0, 0.0),
-          new THREE.Vector2(0.16, 0.02),
-          new THREE.Vector2(0.175, 0.16),
-          new THREE.Vector2(0.135, 0.32),
-          new THREE.Vector2(0.0, 0.33),
-        ];
-        return new THREE.LatheGeometry(pts, 12);
-      }
-    );
-    const torso = new THREE.Mesh(torsoGeo, tunicMat);
-    torso.position.y = 0.05;
-    poseGroup.add(torso);
-
-    const head = new THREE.Mesh(getDesignerHeadGeometry(), skinMat);
-    head.position.set(0, 0.56, 0.03);
-    head.scale.setScalar(0.88);
-    head.rotation.x = 0.16;
-    poseGroup.add(head);
-
-    // Peaceful closed eye-arcs
-    const eyeArcGeo = GeometryCache.getOrCreate(
-      'citizen:eye-arc',
-      () => new THREE.TorusGeometry(0.032, 0.008, 6, 10, Math.PI)
-    );
-    for (const side of [-1, 1]) {
-      const arc = new THREE.Mesh(eyeArcGeo, eyeArcMat);
-      arc.position.set(side * 0.09, 0.54, 0.235);
-      arc.rotation.z = Math.PI;
-      poseGroup.add(arc);
-    }
-
-    const capGeo = GeometryCache.getOrCreate(
-      'citizen:hair-cap-v2',
-      () => new THREE.SphereGeometry(0.272, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.58)
-    );
-    const hair = new THREE.Mesh(capGeo, hairMat);
-    hair.position.set(0, 0.595, 0.02);
-    hair.scale.setScalar(0.88);
-    hair.rotation.x = -0.06;
-    poseGroup.add(hair);
-
-    const armGeo = GeometryCache.getOrCreate(
-      'citizen:arm',
-      () => new THREE.CapsuleGeometry(0.044, 0.18, 2, 6)
-    );
-    for (const side of [-1, 1]) {
-      const arm = new THREE.Mesh(armGeo, tunicMat);
-      arm.position.set(side * 0.2, 0.18, 0.06);
-      arm.rotation.z = side * 0.14;
-      arm.rotation.x = -0.35;
-      poseGroup.add(arm);
-    }
-
-    const legGeo = GeometryCache.getOrCreate(
-      'citizen:leg',
-      () => new THREE.CapsuleGeometry(0.054, 0.22, 2, 6)
-    );
-    for (const side of [-1, 1]) {
-      const leg = new THREE.Mesh(legGeo, trouserMat);
-      leg.position.set(side * 0.085, 0.01, 0.09);
-      leg.rotation.x = -0.55;
-      poseGroup.add(leg);
-    }
-
-    return root;
-  },
-
-  /**
-   * Echo Spirit (char_echo_spirit, <= 750 tris):
-   * Frosted emissive cyan acrylic fox-wisp (#2EE6D6) with oversized sculpted head,
-   * tall pointed ears, glossy black catchlight eyes, stubby legs, and 3 glowing tail beads.
-   */
-  createEcho(): EchoRig {
-    const root = new THREE.Group();
-    root.name = 'EchoCompanion';
-
-    const coreMat = MaterialLibrary.getFrostedAcrylicMaterial(
-      'echo-core',
-      PALETTE.ECHO_CYAN,
-      PALETTE.ECHO_CYAN,
-      0.55
-    );
-    const tailMat = MaterialLibrary.getFrostedAcrylicMaterial(
-      'echo-tail',
-      PALETTE.ECHO_CORE,
-      PALETTE.ECHO_CYAN,
-      0.65
-    );
-    const eyeMat = MaterialLibrary.getPianoBlackMaterial();
-
-    const torsoGeo = GeometryCache.getOrCreate(
-      'echo:torso-v2',
-      () => new RoundedBoxGeometry(0.24, 0.19, 0.36, 1, 0.07)
-    );
-    const torso = new THREE.Mesh(torsoGeo, coreMat);
-    torso.castShadow = true;
-    root.add(torso);
-
-    const headGeo = GeometryCache.getOrCreate(
-      'echo:head-lathe-v2',
-      () => {
-        const pts = [
-          new THREE.Vector2(0.0, -0.12),
-          new THREE.Vector2(0.14, -0.09),
-          new THREE.Vector2(0.165, 0.0),
-          new THREE.Vector2(0.145, 0.1),
-          new THREE.Vector2(0.0, 0.14),
-        ];
-        return new THREE.LatheGeometry(pts, 8);
-      }
-    );
-    const head = new THREE.Mesh(headGeo, coreMat);
-    head.position.set(0, 0.12, 0.22);
-    head.scale.set(1.05, 0.96, 1.0);
-    head.castShadow = true;
-    root.add(head);
-
-    // Glossy black catchlight eyes
-    const eyeGeo = GeometryCache.getOrCreate(
-      'echo:eye-catchlight-v2',
-      () => new THREE.SphereGeometry(0.028, 8, 6)
-    );
-    for (const side of [-1, 1]) {
-      const eye = new THREE.Mesh(eyeGeo, eyeMat);
-      eye.position.set(side * 0.072, 0.125, 0.355);
-      root.add(eye);
-    }
-
-    const earGeo = GeometryCache.getOrCreate(
-      'echo:ear-cone-v2',
-      () => new THREE.ConeGeometry(0.055, 0.17, 6)
-    );
-    const earL = new THREE.Mesh(earGeo, coreMat);
-    earL.position.set(-0.085, 0.28, 0.2);
-    earL.rotation.z = 0.24;
-    const earR = new THREE.Mesh(earGeo, coreMat);
-    earR.position.set(0.085, 0.28, 0.2);
-    earR.rotation.z = -0.24;
-    root.add(earL, earR);
-
-    const legGeo = GeometryCache.getOrCreate(
-      'echo:leg-capsule-v2',
-      () => new THREE.CapsuleGeometry(0.03, 0.07, 1, 5)
-    );
-    const legOffsets: Array<[number, number]> = [
-      [-0.075, 0.1],
-      [0.075, 0.1],
-      [-0.075, -0.1],
-      [0.075, -0.1],
-    ];
-    for (const [lx, lz] of legOffsets) {
-      const leg = new THREE.Mesh(legGeo, coreMat);
-      leg.position.set(lx, -0.12, lz);
-      root.add(leg);
-    }
-
-    // 3 closely-nested glowing tail beads
-    const tailSegments: THREE.Mesh[] = [];
-    for (let i = 0; i < 3; i++) {
-      const segGeo = GeometryCache.getOrCreate(
-        `echo:tail-bead-v2-${i}`,
-        () => new THREE.SphereGeometry(0.075 - i * 0.015, 6, 5)
-      );
-      const seg = new THREE.Mesh(segGeo, tailMat);
-      seg.position.set(0, 0.04 + i * 0.04, -0.21 - i * 0.1);
-      root.add(seg);
-      tailSegments.push(seg);
-    }
-
-    const crystalAnchor = new THREE.Object3D();
-    crystalAnchor.position.set(0, 0.06, 0);
-    root.add(crystalAnchor);
-
-    return { root, tailSegments, crystalAnchor };
   },
 };

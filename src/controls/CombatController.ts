@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { EventBus } from '../core/EventBus';
-import type { EnemyBot } from '../entities/EnemyBot';
+import type { CombatTarget } from '../core/types';
 import type { Hero } from '../entities/Hero';
 import { CONTROLLER_CONFIG, type PlayerStance, type WeaponKind } from './ControllerConfig';
 import type { CameraRig } from './CameraRig';
@@ -22,7 +22,7 @@ export interface GunShotResult {
   direction: THREE.Vector3;
   hitNormal: THREE.Vector3;
   didHitSurface: boolean;
-  hitBot: EnemyBot | null;
+  hitBot: CombatTarget | null;
   hitDistance: number;
 }
 
@@ -148,19 +148,19 @@ export class CombatController {
   }
 
   /** Subtle touch crosshair friction: returns true when reticle cone overlaps a living enemy. */
-  public isReticleOverEnemy(cameraRig: CameraRig, enemies: EnemyBot[]): boolean {
+  public isReticleOverEnemy(cameraRig: CameraRig, targets: CombatTarget[]): boolean {
     cameraRig.setCenterAimRay(_raycaster);
     const origin = _raycaster.ray.origin;
     _camDir.copy(_raycaster.ray.direction).normalize();
     const minCos = CONTROLLER_CONFIG.touchAimAssist.reticleFrictionAngleCos;
     const maxDistSq = 45 * 45;
 
-    for (let i = 0; i < enemies.length; i++) {
-      const bot = enemies[i];
-      if (bot.calmed) continue;
-      const dx = bot.x - origin.x;
-      const dy = bot.y + 0.72 - origin.y;
-      const dz = bot.z - origin.z;
+    for (let i = 0; i < targets.length; i++) {
+      const target = targets[i];
+      if (target.calmed) continue;
+      const dx = target.x - origin.x;
+      const dy = target.y + 0.72 - origin.y;
+      const dz = target.z - origin.z;
       const dSq = dx * dx + dy * dy + dz * dz;
       if (dSq < 0.5 || dSq > maxDistSq) continue;
       const invLen = 1 / Math.sqrt(dSq);
@@ -179,7 +179,7 @@ export class CombatController {
     cameraRig: CameraRig,
     moveWorldX: number,
     moveWorldZ: number,
-    enemies: EnemyBot[],
+    enemies: CombatTarget[],
     isTouchMode = false
   ): SwordSwingResult {
     const prev = this.stance;
@@ -254,7 +254,7 @@ export class CombatController {
   public triggerGunShot(
     hero: Hero,
     cameraRig: CameraRig,
-    enemies: EnemyBot[],
+    enemies: CombatTarget[],
     occluders: THREE.Object3D[]
   ): GunShotResult {
     const prev = this.stance;
@@ -277,7 +277,7 @@ export class CombatController {
     _camDir.copy(_raycaster.ray.direction).normalize();
 
     let bestDist: number = cfg.gunMaxRange;
-    let hitBot: EnemyBot | null = null;
+    let hitBot: CombatTarget | null = null;
     let didHitSurface = false;
     _hitNormal.set(0, 1, 0);
 

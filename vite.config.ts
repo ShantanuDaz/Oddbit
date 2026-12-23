@@ -14,7 +14,7 @@ export default defineConfig({
       manifest: {
         name: "Oddbit",
         short_name: "Oddbit",
-        description: "A peaceful, stylized 3D co-op puzzle adventure.",
+        description: "A 1–5 player co-op planet-hopping exploration game.",
         theme_color: "#14171C",
         background_color: "#0d1520",
         display: "fullscreen",

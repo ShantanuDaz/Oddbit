@@ -1,4 +1,4 @@
-import type { HeroConfig, HeroInputState } from '../core/types';
+import type { HeroConfig } from '../core/types';
 
 export interface PlayerSnapshot {
   id: string;
@@ -20,19 +20,6 @@ export type ReliableNetEvent =
   | { type: 'LEVEL_TRANSITION'; levelId: string };
 
 export const StateSerializer = {
-  encodeInput(input: HeroInputState): number[] {
-    return [
-      Math.round(input.moveX * 100) / 100,
-      Math.round(input.moveZ * 100) / 100,
-      Math.round(input.aimX * 100) / 100,
-      Math.round(input.aimZ * 100) / 100,
-      input.jumpPressed ? 1 : 0,
-      input.dodgePressed ? 1 : 0,
-      input.firePressed ? 1 : 0,
-      input.interactPressed ? 1 : 0,
-    ];
-  },
-
   encodeSnapshot(snap: WorldSnapshot): WorldSnapshot {
     return snap;
   },

@@ -13,7 +13,7 @@ export interface PeerHandlers {
  * PeerJS Star Topology (Host-Authoritative, 1-5 Players).
  * Dual Channels:
  * - { reliable: false } for 30Hz movement inputs & world snapshots
- * - { reliable: true } for join config, sever events, key fragments, level transitions
+ * - { reliable: true } for join config, combat events, key fragments, level transitions
  */
 export class PeerManager {
   private peer: Peer | null = null;

@@ -58,7 +58,7 @@ let dbPromise: Promise<IDBPDatabase<GameDB>> | null = null;
 
 function getDb(): Promise<IDBPDatabase<GameDB>> {
   if (!dbPromise) {
-    dbPromise = openDB<GameDB>('game-db', 1, {
+    dbPromise = openDB<GameDB>('oddbit-db', 1, {
       upgrade(db) {
         if (!db.objectStoreNames.contains('profile')) {
           db.createObjectStore('profile', { keyPath: 'id' });

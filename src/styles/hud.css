@@ -1,0 +1,360 @@
+/* Top HUD Bar, Prompts, Footer & Center Crosshair */
+.hud-top {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 24;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  pointer-events: none;
+  gap: 12px;
+}
+
+.hud-panel {
+  pointer-events: auto;
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 226, 213, 0.28);
+  backdrop-filter: blur(8px);
+  border-radius: 14px;
+  padding: 10px 14px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+
+.hud-title {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #f8fafc;
+}
+
+.hud-subtitle {
+  font-size: 11px;
+  color: #94e2d5;
+  margin-top: 2px;
+}
+
+.hud-hearts {
+  display: flex;
+  gap: 5px;
+  margin-top: 8px;
+}
+
+.hud-pip {
+  width: 16px;
+  height: 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.16);
+  transition: background 0.15s ease;
+}
+
+.hud-pip.active {
+  background: #5ef2ff;
+  box-shadow: 0 0 8px rgba(94, 242, 255, 0.65);
+}
+
+.hud-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.stat-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #e2e8f0;
+}
+
+.hud-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(30, 41, 59, 0.8);
+  color: #f1f5f9;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.hud-btn:hover {
+  background: rgba(51, 65, 85, 0.92);
+}
+
+.hud-sound-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 8px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(30, 41, 59, 0.8);
+}
+
+.hud-sound-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: none;
+  border: none;
+  padding: 0;
+  color: #e2e8f0;
+  cursor: pointer;
+}
+
+.hud-volume-slider {
+  width: 72px;
+}
+
+.interact-prompt {
+  position: fixed;
+  bottom: 174px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 21;
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(94, 242, 255, 0.55);
+  color: #cffafe;
+  font-size: 13px;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.tutorial-prompt {
+  position: fixed;
+  bottom: 174px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.86);
+  border: 1px solid rgba(245, 158, 11, 0.6);
+  color: #fef3c7;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+}
+
+.story-caption {
+  position: fixed;
+  bottom: 218px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  max-width: 640px;
+  width: calc(100% - 48px);
+  padding: 10px 20px;
+  border-radius: 10px;
+  background: rgba(11, 16, 27, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f8fafc;
+  font-size: 14px;
+  line-height: 1.45;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+}
+
+.controls-footer {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 14;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.68);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  font-size: 11px;
+  color: #cbd5e1;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.center-crosshair {
+  position: fixed;
+  left: 50%;
+  top: 50%;
+  width: 32px;
+  height: 32px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  z-index: 12;
+  transition: transform 120ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease;
+}
+
+.crosshair-dot {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 5px;
+  height: 5px;
+  transform: translate(-50%, -50%);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 0 6px rgba(46, 230, 214, 0.75);
+  transition: transform 100ms ease, background-color 90ms ease, opacity 140ms ease;
+}
+
+.crosshair-tick {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.88);
+  box-shadow: 0 0 5px rgba(46, 230, 214, 0.55);
+  border-radius: 1px;
+  opacity: 0;
+  transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 120ms ease, background-color 90ms ease;
+}
+
+.crosshair-tick.tick-top,
+.crosshair-tick.tick-bottom {
+  left: 50%;
+  width: 2px;
+  height: 7px;
+  margin-left: -1px;
+}
+
+.crosshair-tick.tick-top {
+  top: 0;
+  transform: translateY(-4px);
+}
+
+.crosshair-tick.tick-bottom {
+  bottom: 0;
+  transform: translateY(4px);
+}
+
+.crosshair-tick.tick-left,
+.crosshair-tick.tick-right {
+  top: 50%;
+  width: 7px;
+  height: 2px;
+  margin-top: -1px;
+}
+
+.crosshair-tick.tick-left {
+  left: 0;
+  transform: translateX(-4px);
+}
+
+.crosshair-tick.tick-right {
+  right: 0;
+  transform: translateX(4px);
+}
+
+.center-crosshair.explore .crosshair-dot {
+  opacity: 0.45;
+  transform: translate(-50%, -50%) scale(0.8);
+}
+
+.center-crosshair.unlocked .crosshair-dot {
+  opacity: 0.35;
+}
+
+.center-crosshair.aiming .crosshair-tick {
+  opacity: 0.95;
+  transform: translate(0, 0);
+}
+
+.center-crosshair.bloom.aiming .crosshair-tick.tick-top {
+  transform: translateY(-5px);
+}
+
+.center-crosshair.bloom.aiming .crosshair-tick.tick-bottom {
+  transform: translateY(5px);
+}
+
+.center-crosshair.bloom.aiming .crosshair-tick.tick-left {
+  transform: translateX(-5px);
+}
+
+.center-crosshair.bloom.aiming .crosshair-tick.tick-right {
+  transform: translateX(5px);
+}
+
+.crosshair-x {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 22px;
+  height: 2px;
+  border-radius: 2px;
+  background: #00e5ff;
+  box-shadow: 0 0 8px rgba(0, 229, 255, 0.85);
+  opacity: 0;
+  transition: opacity 90ms ease, transform 90ms ease;
+}
+
+.crosshair-x.x-a {
+  transform: translate(-50%, -50%) rotate(45deg) scale(0.7);
+}
+
+.crosshair-x.x-b {
+  transform: translate(-50%, -50%) rotate(-45deg) scale(0.7);
+}
+
+.center-crosshair.hit-hit .crosshair-x,
+.center-crosshair.hit-kill .crosshair-x {
+  opacity: 1;
+}
+
+.center-crosshair.hit-hit .crosshair-x.x-a {
+  transform: translate(-50%, -50%) rotate(45deg) scale(1);
+}
+
+.center-crosshair.hit-hit .crosshair-x.x-b {
+  transform: translate(-50%, -50%) rotate(-45deg) scale(1);
+}
+
+.center-crosshair.hit-kill .crosshair-x {
+  background: #ff6b2b;
+  box-shadow: 0 0 12px rgba(255, 107, 43, 0.95);
+}
+
+.center-crosshair.hit-kill .crosshair-x.x-a {
+  transform: translate(-50%, -50%) rotate(45deg) scale(1.22);
+}
+
+.center-crosshair.hit-kill .crosshair-x.x-b {
+  transform: translate(-50%, -50%) rotate(-45deg) scale(1.22);
+}
+
+.crosshair-heat-arc {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 54px;
+  height: 54px;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.center-crosshair.hit-hit .crosshair-dot,
+.center-crosshair.hit-hit .crosshair-tick {
+  background: #2ee6d6;
+}
+
+.center-crosshair.hit-hit {
+  transform: translate(-50%, -50%) scale(1.22);
+}
+
+.center-crosshair.hit-kill .crosshair-dot,
+.center-crosshair.hit-kill .crosshair-tick {
+  background: #ff6b57;
+  box-shadow: 0 0 10px rgba(255, 107, 87, 0.9);
+}
+
+.center-crosshair.hit-kill {
+  transform: translate(-50%, -50%) scale(1.36);
+}

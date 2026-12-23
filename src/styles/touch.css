@@ -1,0 +1,224 @@
+/* Mobile Touch Controls & Responsive Breakpoints */
+.mobile-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  touch-action: none;
+  user-select: none;
+}
+
+.touch-zone-left {
+  pointer-events: auto;
+  position: fixed;
+  left: 0;
+  top: 84px;
+  bottom: 0;
+  width: 50vw;
+  touch-action: none;
+}
+
+.touch-zone-right {
+  pointer-events: auto;
+  position: fixed;
+  right: 0;
+  top: 84px;
+  bottom: 0;
+  width: 50vw;
+  touch-action: none;
+}
+
+.touch-view-toggle {
+  pointer-events: auto;
+  position: fixed;
+  top: max(76px, calc(env(safe-area-inset-top) + 64px));
+  right: max(14px, env(safe-area-inset-right));
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(8px);
+  color: #e2e8f0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.touch-stick {
+  pointer-events: none;
+  position: fixed;
+  width: 112px;
+  height: 112px;
+  margin-left: -56px;
+  margin-top: -56px;
+  left: 84px;
+  top: calc(100vh - 84px);
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(20, 23, 28, 0.45);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 140ms ease;
+  touch-action: none;
+}
+
+.touch-stick.active {
+  opacity: 1;
+}
+
+.touch-knob {
+  width: 44px;
+  height: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.38);
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.touch-arc {
+  pointer-events: auto;
+  position: fixed;
+  right: max(20px, env(safe-area-inset-right));
+  bottom: max(20px, env(safe-area-inset-bottom));
+  width: 170px;
+  height: 170px;
+  touch-action: none;
+}
+
+.touch-btn {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border-radius: 999px;
+  backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(20, 23, 28, 0.56);
+  color: #f1f5f9;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  touch-action: none;
+}
+
+.touch-btn:active {
+  background: rgba(38, 44, 54, 0.78);
+}
+
+.touch-btn.sword-primary {
+  width: 76px;
+  height: 76px;
+  right: 0;
+  bottom: 0;
+  border-color: rgba(46, 230, 214, 0.72);
+  background: rgba(14, 116, 144, 0.56);
+  box-shadow: 0 0 18px rgba(46, 230, 214, 0.28);
+}
+
+.touch-btn.fire-drag {
+  width: 62px;
+  height: 62px;
+  right: 8px;
+  bottom: 90px;
+  border-color: rgba(251, 146, 60, 0.7);
+  background: rgba(154, 52, 18, 0.5);
+  touch-action: none;
+}
+
+.touch-btn.fire-drag.active {
+  background: rgba(234, 88, 12, 0.76);
+  box-shadow: 0 0 18px rgba(251, 146, 60, 0.55);
+  transform: scale(0.95);
+}
+
+.touch-btn.aim-toggle {
+  width: 52px;
+  height: 52px;
+  right: 82px;
+  bottom: 98px;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.touch-btn.aim-toggle.active {
+  border-color: #2ee6d6;
+  background: rgba(46, 230, 214, 0.32);
+  box-shadow: 0 0 14px rgba(46, 230, 214, 0.45);
+  color: #ffffff;
+}
+
+.touch-btn.sever {
+  right: 0;
+  bottom: 0;
+  width: 78px;
+  height: 78px;
+}
+
+.touch-btn.jump {
+  right: 76px;
+  bottom: 64px;
+  width: 62px;
+  height: 62px;
+}
+
+.touch-btn.dodge {
+  right: 92px;
+  bottom: 2px;
+  width: 56px;
+  height: 56px;
+}
+
+.touch-btn.read {
+  right: 12px;
+  bottom: 92px;
+  width: 54px;
+  height: 54px;
+  border-color: rgba(224, 159, 90, 0.55);
+}
+
+@media (max-width: 520px) and (orientation: portrait) {
+  .touch-arc {
+    right: max(14px, env(safe-area-inset-right));
+    bottom: max(22px, env(safe-area-inset-bottom));
+    transform: scale(0.94);
+    transform-origin: bottom right;
+  }
+}
+
+@media (max-width: 680px) {
+  .setup-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .hud-top {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+  .hud-stats {
+    flex-wrap: wrap;
+    gap: 6px;
+    padding: 6px 8px;
+  }
+  .hud-sound-bar {
+    display: none;
+  }
+  .interact-prompt,
+  .tutorial-prompt {
+    bottom: 244px;
+  }
+  .story-caption {
+    bottom: 280px;
+  }
+}

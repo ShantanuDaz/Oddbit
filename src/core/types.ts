@@ -45,11 +45,14 @@ export type WalkableZone =
   | { kind: 'rect'; minX: number; maxX: number; minZ: number; maxZ: number }
   | { kind: 'circle'; x: number; z: number; radius: number };
 
-export interface SymmetryPlateDef {
-  id: string;
-  x: number;
-  y: number;
-  z: number;
+export interface CombatTarget {
+  readonly id: string;
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly calmed: boolean;
+  hitBySever(): boolean;
+  applyHitReaction(dirX: number, dirZ: number, strength: number): void;
 }
 
 export interface PropDef {
@@ -58,8 +61,6 @@ export interface PropDef {
     | 'arch'
     | 'tree'
     | 'ruinWall'
-    | 'stasisPod'
-    | 'openStasisPod'
     | 'rootArch'
     | 'crystal'
     | 'gear'
@@ -80,14 +81,6 @@ export interface DistantSceneryDef {
   scale?: number;
 }
 
-export interface EnemySpawnDef {
-  id: string;
-  x: number;
-  y: number;
-  z: number;
-  patrolRadius: number;
-}
-
 export interface WildlifeSpawnDef {
   id: string;
   kind: 'fox' | 'deer' | 'boar';
@@ -98,7 +91,7 @@ export interface WildlifeSpawnDef {
 
 export interface CollectibleDef {
   id: string;
-  kind: 'shard' | 'empathyHeart';
+  kind: 'shard';
   x: number;
   y: number;
   z: number;
@@ -158,12 +151,10 @@ export interface LevelDefinition {
   subtitle: string;
   biome: LevelBiome;
   spawn: Vec3;
-  platforms: PlatformDef[];
+  platforms?: PlatformDef[];
   bridges?: BridgeDef[];
   walkableZones?: WalkableZone[];
-  symmetryPlates?: SymmetryPlateDef[];
   props: PropDef[];
-  enemies: EnemySpawnDef[];
   wildlife: WildlifeSpawnDef[];
   collectibles: CollectibleDef[];
   tablets: TabletDef[];
@@ -171,17 +162,4 @@ export interface LevelDefinition {
   landmarks?: MapLandmarkDef[];
   distantScenery?: DistantSceneryDef[];
   weather?: 'sunlit' | 'mist' | 'windy' | 'corrupted';
-}
-
-export interface HeroInputState {
-  moveX: number;
-  moveZ: number;
-  aimX: number;
-  aimY: number;
-  aimZ: number;
-  hasPointerAim: boolean;
-  jumpPressed: boolean;
-  dodgePressed: boolean;
-  firePressed: boolean;
-  interactPressed: boolean;
 }

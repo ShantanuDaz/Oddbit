@@ -491,7 +491,7 @@ export class AudioSynth {
     this.playTone(F_LYDIAN.C4, F_LYDIAN.G4, 0.14, 'sine', 0.035, true);
   }
 
-  public playSeverCast(): void {
+  public playBlasterShot(): void {
     this.playTone(F_LYDIAN.C5, F_LYDIAN.F5, 0.1, 'sine', 0.04, true);
   }
 

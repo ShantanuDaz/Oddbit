@@ -5,7 +5,12 @@ import { PALETTE } from '../core/Palette';
 import type { LevelDefinition, PlatformDef } from '../core/types';
 import { GeometryCache } from '../graphics/GeometryCache';
 import { MaterialLibrary } from '../graphics/MaterialLibrary';
-import type { PlacementGrid } from './PlacementGrid';
+
+interface PlacementGridLike {
+  addRect(minX: number, maxX: number, minZ: number, maxZ: number, priority?: number): void;
+  canPlaceCircle(x: number, z: number, radius: number): boolean;
+  tryPlaceCircle(x: number, z: number, radius: number, priority?: number): boolean;
+}
 
 function hash01(seed: number): number {
   const s = Math.sin(seed) * 43758.5453;
@@ -451,8 +456,9 @@ export const FoliageScatter = {
     windUniform: { value: number },
     _heroPosUniform: { value: THREE.Vector3 },
     shadowEntries: ContactShadowEntry[] = [],
-    placement?: PlacementGrid
+    placement?: PlacementGridLike
   ): void {
+    const platforms = def.platforms ?? [];
     const flowerPositions: Array<{ x: number; y: number; z: number; s: number; color: number }> = [];
     const bushPositions: Array<{
       x: number;
@@ -473,7 +479,7 @@ export const FoliageScatter = {
 
     // Register all ochre path tile corridors in PlacementGrid before scattering trees/bushes
     if (placement) {
-      for (const p of def.platforms) {
+      for (const p of platforms) {
         if (p.width >= 10 && p.depth >= 8) {
           const mainCount = Math.max(4, Math.floor((p.depth * 0.66) / 1.02));
           const startZ = p.depth * 0.38;
@@ -497,8 +503,8 @@ export const FoliageScatter = {
     }
 
     // Sparse, intentional wildflower clusters & occasional rounded bush blocks near edges
-    for (let pIdx = 0; pIdx < def.platforms.length; pIdx++) {
-      const p = def.platforms[pIdx];
+    for (let pIdx = 0; pIdx < platforms.length; pIdx++) {
+      const p = platforms[pIdx];
       const area = p.width * p.depth;
       const clusterCount = area >= 80 ? 8 : area >= 30 ? 4 : 2;
 
@@ -693,15 +699,16 @@ export const FoliageScatter = {
       rot: number;
     }>,
     shadowEntries: ContactShadowEntry[],
-    placement?: PlacementGrid
+    placement?: PlacementGridLike
   ): void {
-    if (def.platforms.length === 0) return;
+    const platforms = def.platforms ?? [];
+    if (platforms.length === 0) return;
 
     let minX = Infinity;
     let maxX = -Infinity;
     let minZ = Infinity;
     let maxZ = -Infinity;
-    for (const p of def.platforms) {
+    for (const p of platforms) {
       minX = Math.min(minX, p.x - p.width * 0.5);
       maxX = Math.max(maxX, p.x + p.width * 0.5);
       minZ = Math.min(minZ, p.z - p.depth * 0.5);
@@ -758,7 +765,7 @@ export const FoliageScatter = {
         const tx = gx + jx;
         const tz = gz + jz;
 
-        const dist = distanceToWalkable(tx, tz, def.platforms);
+        const dist = distanceToWalkable(tx, tz, platforms);
         if (dist < 1.85) continue;
 
         // Keep foreground camera sightline near spawn and exit corridor open

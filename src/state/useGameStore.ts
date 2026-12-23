@@ -56,10 +56,6 @@ interface GameUiState {
   maxHp: number;
   shardsCollected: number;
   shardsTotal: number;
-  botsCalmed: number;
-  botsTotal: number;
-  animalsFreed: number;
-  animalsTotal: number;
   activeTablet: ActiveTablet | null;
   nearbyInteractLabel: string | null;
   levelCompleted: boolean;
@@ -82,13 +78,9 @@ interface GameUiState {
     levelName: string;
     levelSubtitle: string;
     shardsTotal: number;
-    botsTotal: number;
-    animalsTotal: number;
   }) => void;
   setHp: (hp: number) => void;
   incrementShards: () => void;
-  incrementBotsCalmed: () => void;
-  incrementAnimalsFreed: () => void;
   setActiveTablet: (tablet: ActiveTablet | null) => void;
   setNearbyInteractLabel: (label: string | null) => void;
   completeCurrentLevel: (levelId: string, levelName: string) => Promise<void>;
@@ -104,16 +96,12 @@ export const useGameStore = create<GameUiState>((set, get) => ({
   activeJourneyId: null,
 
   levelId: '00_home_planet',
-  levelName: 'Home Planet',
-  levelSubtitle: 'Open Sanctuary · 240×240',
+  levelName: 'Solterra',
+  levelSubtitle: 'Beacon Bay',
   hp: 5,
   maxHp: 5,
   shardsCollected: 0,
   shardsTotal: 0,
-  botsCalmed: 0,
-  botsTotal: 0,
-  animalsFreed: 0,
-  animalsTotal: 0,
   activeTablet: null,
   nearbyInteractLabel: null,
   levelCompleted: false,
@@ -262,24 +250,18 @@ export const useGameStore = create<GameUiState>((set, get) => ({
       levelSubtitle: stats.levelSubtitle,
       shardsCollected: 0,
       shardsTotal: stats.shardsTotal,
-      botsCalmed: 0,
-      botsTotal: stats.botsTotal,
-      animalsFreed: 0,
-      animalsTotal: stats.animalsTotal,
       hp: 5,
       activeTablet: null,
       levelCompleted: false,
     }),
   setHp: (hp) => set({ hp }),
   incrementShards: () => set((s) => ({ shardsCollected: s.shardsCollected + 1 })),
-  incrementBotsCalmed: () => set((s) => ({ botsCalmed: s.botsCalmed + 1 })),
-  incrementAnimalsFreed: () => set((s) => ({ animalsFreed: s.animalsFreed + 1 })),
   setActiveTablet: (activeTablet) => set({ activeTablet }),
   setNearbyInteractLabel: (nearbyInteractLabel) => set({ nearbyInteractLabel }),
   completeCurrentLevel: async (levelId, levelName) => {
     if (get().levelCompleted) return;
     set({ levelCompleted: true });
-    const { activeJourneyId, journeys, shardsCollected, botsCalmed, animalsFreed } = get();
+    const { activeJourneyId, journeys, shardsCollected } = get();
     const journey = journeys.find((j) => j.id === activeJourneyId);
     if (!journey) return;
     const completed = journey.completedLevels.includes(levelId)
@@ -290,14 +272,12 @@ export const useGameStore = create<GameUiState>((set, get) => ({
       ...journey,
       completedLevels: completed,
       shardsTotal: journey.shardsTotal + shardsCollected,
-      botsCalmedTotal: journey.botsCalmedTotal + botsCalmed,
-      animalsFreedTotal: journey.animalsFreedTotal + animalsFreed,
       timeline: [
         {
           timestamp: now,
           region: 'Europe',
           level: levelName,
-          summary: `Cleared ${levelName} (${botsCalmed} bots calmed, ${animalsFreed} wildlife freed).`,
+          summary: `Cleared ${levelName}.`,
         },
         ...journey.timeline,
       ],

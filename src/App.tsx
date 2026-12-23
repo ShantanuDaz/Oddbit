@@ -5,11 +5,10 @@ import type { InputController, InputDeviceKind } from './controls/InputControlle
 import { Game } from './core/Game';
 import { homePlanetConfig } from './game/planets/home-planet/planet.config';
 import { homePlanetHooks } from './game/planets/home-planet/planet.hooks';
-import { CampaignState } from './state/CampaignState';
 import { useGameStore } from './state/useGameStore';
 import { HUDController } from './ui/HUDController';
 import { LobbyUI } from './ui/LobbyUI';
-import { MobileControls } from './ui/MobileControls';
+import { TouchControlsUI } from './ui/TouchControlsUI';
 
 export function App() {
   const isCatalogMode =
@@ -92,7 +91,7 @@ function GameApp() {
     setScreen('lobby');
   };
 
-  const handleBeginJourney = (continueSave: boolean) => {
+  const handleBeginJourney = (_continueSave: boolean) => {
     const game = gameRef.current;
     if (!game) return;
     if (isTouchDevice && !document.fullscreenElement) {
@@ -102,19 +101,14 @@ function GameApp() {
       };
       orientation?.lock?.('landscape').catch(() => {});
     }
-    if (continueSave && CampaignState.load().tutorialCompleted) {
-      game.setLobbyMode(false);
-      game.loadLevel(homePlanetConfig, homePlanetHooks);
-    } else {
-      game.beginJourney();
-    }
+    game.beginJourney();
     setScreen('playing');
   };
 
   if (screen === 'loading') {
     return (
       <div className="screen-backdrop">
-        <div className="loading-pill">Awakening Sanctuary...</div>
+        <div className="loading-pill">Warming up thrusters...</div>
       </div>
     );
   }
@@ -150,7 +144,7 @@ function GameApp() {
             </div>
           )}
 
-          {showTouchControls && inputManager && <MobileControls inputManager={inputManager} />}
+          {showTouchControls && inputManager && <TouchControlsUI inputManager={inputManager} />}
         </>
       )}
     </div>

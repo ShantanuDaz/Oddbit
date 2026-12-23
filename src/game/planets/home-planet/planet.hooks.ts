@@ -1,4 +1,4 @@
-import type { LevelHooks } from '../../../world/LevelLoader';
+import type { LevelHooks } from '../../world/LoreTablet';
 import { solterraLiveRefs } from './planet.builder';
 
 /**

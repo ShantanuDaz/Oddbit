@@ -55,8 +55,6 @@ export type GameEventMap = {
     levelName: string;
     levelSubtitle: string;
     shardsTotal: number;
-    botsTotal: number;
-    animalsTotal: number;
   };
   CINEMATIC_BEAT: { actIndex: number; title: string };
   CINEMATIC_COMPLETE: undefined;

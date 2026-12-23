@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { LevelDefinition } from '../../core/types';
-import type { LevelHooks, LoadedLevel } from '../../world/LevelLoader';
+import type { LevelHooks, LoadedLevel } from '../world/LoreTablet';
 import type { PlanetTerrainSpec } from '../world/PlanetTerrain';
 import { homePlanetConfig } from './home-planet/planet.config';
 import { homePlanetHooks } from './home-planet/planet.hooks';

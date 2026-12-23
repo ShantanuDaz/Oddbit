@@ -143,7 +143,7 @@ export function distSqXZ(ax: number, az: number, bx: number, bz: number): number
 
 /**
  * Smooth wall-sliding boundary constraint against a union of walkable rectangles/circles.
- * Keeps Hero and Echo strictly inside playable clearings, trails, and bridges.
+ * Keeps Hero and NPCs strictly inside playable clearings, trails, and bridges.
  */
 export function constrainToWalkableZones(
   pos: { x: number; z: number },

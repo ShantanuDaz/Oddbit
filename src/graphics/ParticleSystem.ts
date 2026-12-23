@@ -48,8 +48,8 @@ interface ShockwaveRing {
 }
 
 /**
- * Pre-allocated GPU particle pool for drifting pollen, sever sparks,
- * footstep/landing dust puffs, and radial sever shockwave rings.
+ * Pre-allocated GPU particle pool for drifting pollen, impact sparks,
+ * footstep/landing dust puffs, and radial shockwave rings.
  * Zero per-frame allocations.
  */
 export class ParticleSystem {
@@ -116,7 +116,7 @@ export class ParticleSystem {
     if (this.moteMesh.instanceColor) this.moteMesh.instanceColor.needsUpdate = true;
     this.group.add(this.moteMesh);
 
-    // 2. Pooled sever/impact sparks via single InstancedMesh
+    // 2. Pooled impact sparks via single InstancedMesh
     const sparkGeo = new THREE.OctahedronGeometry(0.08, 0);
     const sparkMat = new THREE.MeshBasicMaterial({
       color: PALETTE.HERO1_CORE,

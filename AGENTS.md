@@ -1,19 +1,41 @@
-# Woven — Project Rules
+# Oddbit — Project Rules
+
+## Game Identity
+
+**Oddbit** is a 1–5 player co-op planet-hopping exploration game built with Three.js, TypeScript, React, Zustand, and PeerJS — with **zero external 3D or audio assets**.
+
+- **Home planet:** **Solterra** (`00_home_planet`, landing district: **Beacon Bay**).
+- **Never reintroduce legacy concepts:** Stasis Pods, Echo, Psychic Tether, Sentry Bots, floating-island platform loader (`IslandBuilder` / `LevelLoader`), or Earth-region campaign IDs (`02_asia`–`08_act5_core_finale`).
+
+## Modularity Rule
+
+- Keep new files focused and under ~300 lines.
+- Do **not** add new planet-specific mechanics directly into `src/core/Game.ts`. Place planet logic inside `src/game/planets/<planet-id>/` or shared reusable modules under `src/game/`.
+
+## Performance Rule
+
+- Reuse `MaterialLibrary` and `GeometryCache` instead of allocating duplicate materials/geometries.
+- Avoid per-frame allocations inside `update()` / `fixedUpdate()` loops.
+- Pool VFX (e.g., `CombatVFXPool`, `ParticleSystem`) and always dispose non-shared Three.js resources on planet unload.
+
+## Verification Rule
+
+- Every task **must** pass `npm run build` and `npm run lint` before finishing.
 
 ## Absolute Rule: Asset Library First
 
 Every 3D visual asset used in the game **MUST** follow this strict workflow:
 
-1. **Create and register the asset in the Asset Library first** (`src/catalog/AssetRegistry.ts` and its canonical builder module, e.g. `src/world/FoliageScatter.ts`, `src/world/IslandBuilder.ts`, `src/entities/CharacterFactory.ts`, etc.).
+1. **Create and register the asset in the Asset Library first** (`src/catalog/AssetRegistry.ts` and its canonical builder module, e.g. `src/world/FoliageScatter.ts`, `src/entities/CharacterFactory.ts`, or `src/game/planets/<slug>/assets/`).
 2. **Use only the registered Asset Library builders/assets in the game.**
-   - Never write ad-hoc, duplicated, or alternate inline 3D geometry in level loaders, planet builders (`src/game/world/OpenPlanetBuilder.ts`), scatter functions (`scatterForestPerimeter`), or entity spawners.
+   - Never write ad-hoc, duplicated, or alternate inline 3D geometry in planet builders, scatter functions, or entity spawners.
    - When performance requires instancing (`THREE.InstancedMesh`), batch **the exact prototype geometry/materials produced by the Asset Library builder** (e.g. via `buildInstancedFromPrototype`), never custom simplified approximations or hand-copied dimensions/colors.
 3. **One source of truth.** Changing an asset in the library must automatically update every place it appears in the game.
 4. **No dead or mismatched variants.** When an asset is replaced or standardized, delete all obsolete/duplicate builder code immediately.
 
 ## Trees & Foliage (Specific Check)
 
-The only valid trees in Woven are the **6 canonical Asset Library trees** registered in `src/catalog/AssetRegistry.ts`:
+The only valid shared trees in Oddbit are the **6 canonical Asset Library trees** registered in `src/catalog/AssetRegistry.ts`:
 - `tree_oak_broad` (`FoliageScatter.createOakBroad`)
 - `tree_oak_tall` (`FoliageScatter.createOakTall`)
 - `tree_oak_twin` (`FoliageScatter.createOakTwin`)

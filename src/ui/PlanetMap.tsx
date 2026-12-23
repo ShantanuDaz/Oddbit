@@ -50,7 +50,7 @@ export function PlanetMap({
     let maxX = 10;
     let minZ = -10;
     let maxZ = 10;
-    for (const p of level.platforms) {
+    for (const p of (level.platforms ?? [])) {
       minX = Math.min(minX, p.x - p.width * 0.5);
       maxX = Math.max(maxX, p.x + p.width * 0.5);
       minZ = Math.min(minZ, p.z - p.depth * 0.5);
@@ -123,7 +123,7 @@ export function PlanetMap({
           }
         }
       } else {
-        for (const p of level.platforms) {
+        for (const p of (level.platforms ?? [])) {
           const x = wx(p.x - p.width * 0.5);
           const z = wz(p.z - p.depth * 0.5);
           const pw = p.width * scale;

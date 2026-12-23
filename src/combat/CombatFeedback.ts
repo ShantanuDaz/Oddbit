@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CameraRig } from '../controls/CameraRig';
 import { EventBus } from '../core/EventBus';
-import type { EnemyBot } from '../entities/EnemyBot';
+import type { CombatTarget } from '../core/types';
 import { combatVisualConfig } from './combatVisualConfig';
 import type { CombatVFXPool } from './CombatVFXPool';
 
@@ -19,7 +19,7 @@ export class CombatFeedback {
   }
 
   public onGunHit(
-    bot: EnemyBot,
+    bot: CombatTarget,
     hitPoint: THREE.Vector3,
     normal: THREE.Vector3,
     shotDirX: number,
@@ -48,7 +48,7 @@ export class CombatFeedback {
   }
 
   public onSwordHit(
-    bot: EnemyBot,
+    bot: CombatTarget,
     strikeDirX: number,
     strikeDirZ: number,
     comboStep: number,

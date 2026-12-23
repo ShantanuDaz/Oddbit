@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { Copy, Play, Settings, User, Users, X } from 'lucide-react';
 import type { HeroConfig } from '../core/types';
 import { PeerManager } from '../network/PeerManager';
-import { CampaignState } from '../state/CampaignState';
 import { useGameStore } from '../state/useGameStore';
 import { SettingsDrawer } from './SettingsDrawer';
 
@@ -35,7 +34,7 @@ export function LobbyUI({
   const [partyCount, setPartyCount] = useState(1);
 
   const peerRef = useRef<PeerManager | null>(null);
-  const hasContinueSave = CampaignState.load().tutorialCompleted;
+  const hasContinueSave = false;
 
   useEffect(() => {
     return () => {

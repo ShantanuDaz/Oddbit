@@ -27,7 +27,6 @@ export class Wildlife {
 
   private readonly originX: number;
   private readonly originZ: number;
-  private readonly collar: THREE.Mesh;
   private readonly legs: THREE.Mesh[] = [];
   private hopPhase = Math.random() * Math.PI * 2;
   private targetX: number;
@@ -271,46 +270,9 @@ export class Wildlife {
       this.group.add(tail);
     }
 
-    // Shared Static Corruption Collar: single tilted glowing violet torus ring + 4 orbiting static sparks
-    const collarGeo = GeometryCache.getOrCreate(
-      'wildlife:collar-ring-v4',
-      () => new THREE.TorusGeometry(0.18, 0.026, 4, 8)
-    );
-    const collarMat = MaterialLibrary.getFrostedAcrylicMaterial(
-      'static-collar',
-      PALETTE.CORRUPTION_VIOLET,
-      PALETTE.CORRUPTION_VIOLET,
-      0.85
-    );
-    this.collar = new THREE.Mesh(collarGeo, collarMat);
-    if (kind === 'fox') {
-      this.collar.position.set(0, 0.35, 0.2);
-      this.collar.rotation.x = Math.PI * 0.38;
-    } else {
-      this.collar.position.set(0, 0.72, 0.26);
-      this.collar.rotation.x = Math.PI * 0.44;
-    }
-
-    const sparkGeo = GeometryCache.getOrCreate(
-      'wildlife:collar-spark',
-      () => new THREE.OctahedronGeometry(0.024, 0)
-    );
-    for (let i = 0; i < 4; i++) {
-      const a = (i * Math.PI) / 2;
-      const spark = new THREE.Mesh(sparkGeo, collarMat);
-      spark.position.set(Math.cos(a) * 0.23, Math.sin(a) * 0.23, (i % 2 === 0 ? 1 : -1) * 0.03);
-      this.collar.add(spark);
-    }
-    this.collar.visible = false;
-    this.group.add(this.collar);
-
     this.group.position.set(this.x, this.y, this.z);
     this.shadow = createBlobShadow(0.45, 0.28);
     this.shadow.position.set(this.x, this.y + 0.03, this.z);
-  }
-
-  public hitBySever(): boolean {
-    return false;
   }
 
   public update(
@@ -319,18 +281,7 @@ export class Wildlife {
     walkableZones: WalkableZone[] = [],
     terrainHeightFn?: (x: number, z: number) => number
   ): void {
-    this.hopPhase += dt * (this.freed ? 7 : 3);
-
-    if (!this.freed) {
-      if (platforms.length > 0) {
-        this.y = getTerrainHeightAt(this.x, this.z, platforms);
-        this.group.position.set(this.x, this.y, this.z);
-        this.shadow.position.set(this.x, this.y + 0.03, this.z);
-      }
-      this.collar.rotation.z += 2.2 * dt;
-      this.group.rotation.y += Math.sin(this.hopPhase) * 0.02;
-      return;
-    }
+    this.hopPhase += dt * 7;
 
     // Free-roaming autonomous animal behavior (choose random destinations, pause/graze, roam widely)
     if (this.pauseTimer > 0) {

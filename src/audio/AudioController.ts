@@ -1,7 +1,7 @@
 import { distSqXZ } from '../core/Physics';
 import type { BridgeDef } from '../core/types';
 import type { Hero } from '../entities/Hero';
-import type { LoadedLevel } from '../world/LevelLoader';
+import type { LoadedLevel } from '../game/world/LoreTablet';
 import type { SoundSynth } from './SoundSynth';
 
 /**
@@ -38,7 +38,7 @@ export class AudioController {
 
     this.synth.startAmbientBed();
 
-    // Symmetry Medallion acoustic pluck when plates activate
+    // Plate activation acoustic chime
     let activePlates = 0;
     for (let i = 0; i < level.symmetryPlates.length; i++) {
       if (level.symmetryPlates[i].active) activePlates += 1;

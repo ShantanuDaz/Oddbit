@@ -12,7 +12,7 @@ export const homePlanetConfig: LevelDefinition = {
   id: '00_home_planet',
   regionId: '01_europe',
   name: 'Solterra',
-  subtitle: 'Beacon Bay · 240×240',
+  subtitle: 'Beacon Bay',
   biome: SOLTERRA_BIOME,
   spawn: { x: -24.5, y: 0.05, z: 6.5 },
   weather: 'sunlit',
@@ -33,15 +33,6 @@ export const homePlanetConfig: LevelDefinition = {
   bridges: [],
   walkableZones: [{ kind: 'circle', x: 0, z: 0, radius: 94 }],
   props: [],
-  enemies: [
-    // 2 Holo-Training Drones inside the Gear-Yard Arena
-    { id: 'holo-drone-1', x: -29.5, y: -0.35, z: -26.0, patrolRadius: 4.5 },
-    { id: 'holo-drone-2', x: -22.5, y: -0.35, z: -22.0, patrolRadius: 4.5 },
-    // 3 Glitchy Sweeper-Bots down at the Bot-Dock Pier
-    { id: 'sweeper-bot-1', x: -2.2, y: 0.25, z: 42.0, patrolRadius: 3.0 },
-    { id: 'sweeper-bot-2', x: 2.2, y: 0.25, z: 46.5, patrolRadius: 3.0 },
-    { id: 'sweeper-bot-3', x: 0.0, y: 0.25, z: 51.0, patrolRadius: 3.0 },
-  ],
   wildlife: [
     // Playful Robo-Corgis & coastal critters roaming the lawns
     { id: 'sol-corgi-1', kind: 'fox', x: 8, y: 0, z: 6 },

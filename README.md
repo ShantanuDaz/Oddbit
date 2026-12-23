@@ -1,19 +1,17 @@
-# ODDBIT
+# Oddbit
 
-A joyful, peaceful, and wonderfully weird **1–5 player co-op world-hopping exploration game** built with TypeScript, React 19, Vite 8, and zero-asset Lean 3D **Three.js (`WebGLRenderer`)**.
+A joyful, stylized **1–5 player co-op planet-hopping exploration game** built with TypeScript, Three.js (`WebGLRenderer`), React 19, Zustand, and PeerJS — with **zero external 3D or audio assets**.
 
 ---
 
-## Vision & Universe
+## Overview
 
-There is **no single fixed theme**—every planet is its own completely new, self-contained experience. One world might be peaceful and sunlit, the next mysteriously ancient, the next delightfully absurd (a **pizza world**, a world where **dogs evolved into humans**, and anything else unusually cool, cute, adventurous, or relaxing).
+Every planet in Oddbit is its own self-contained world, designed to be explored solo or with up to 4 friends over WebRTC (PeerJS).
 
-The goal is simple: **let players enjoy variety—peace, fun, adventure, mystery, and leisure—one tiny surprise world at a time.**
-
-- **Single-Planet Foundation (`00_home_planet`):** Currently focuses on **Home Planet**, a warm, peaceful village sanctuary with cottages, lanterns, rolling meadows, a river with footbridges, ruins, a stargazer hill, roaming wildlife, and your parked **Spaceship**. Basic controls/guide can live right on the home planet rather than on a separate tutorial world.
-- **Standalone Experiences:** No rigid linear campaign lockouts—each future planet is a self-contained surprise to explore on foot solo or with **2–5 friends** (the Spaceship is your cozy bridge between worlds, with no space-combat sim).
-- **Peaceful Wildlife:** Animals roam freely as living ambient world life (no collars, no freeing mechanic).
-- **Weapons:** Toggle freely between your **Space Gun** (`1`, ranged energy shots) and **Energy Sword** (`2`, melee slash).
+- **Home Planet — Solterra (`00_home_planet`, Beacon Bay):** A sunlit coastal techno-utopia with Launchpad Zero, Horizon Promenade, the Gear-Yard Arena, the Old-Earth Relic Garden, Bot-Dock Pier, and the Skyglass Observatory.
+- **Zero External Assets:** All meshes, textures, shaders, and Web Audio foley are generated procedurally in code.
+- **Asset Catalog (`?catalog=1`):** Append `?catalog=1` to the dev URL to browse and inspect every registered 3D asset in isolation.
+- **Multiplayer:** Host-authoritative PeerJS star topology (`ODDBIT-XXXX` room codes) for 1–5 players.
 
 ---
 
@@ -35,23 +33,13 @@ The goal is simple: **let players enjoy variety—peace, fun, adventure, mystery
 
 ---
 
-## Tech Stack & Performance Rules
-
-- **Zero External 3D Assets:** Stylized clay/vinyl low-poly diorama built from procedural Three.js geometry (`RoundedBoxGeometry`, `LatheGeometry`, `InstancedMesh`).
-- **Lean 3D Rendering:** Dual-mode `PerspectiveCamera` (3rd-person orbit & 1st-person POV), world-space GLSL sky-gradient dome matched to fog, blob contact shadows, throttled `1024×1024` directional shadows (`autoUpdate = false`), solid-platform-only camera occlusion raycasting, DPR capped at `1.25`, **no `UnrealBloomPass`**, and **no ambient glitter/dust motes**.
-- **Multiplayer:** PeerJS (WebRTC) host-authoritative star topology for 1–5 players.
-- **Planet Map:** Toggleable top-down `<canvas>` map (`M`) with muted, low-detail fog-of-war over unexplored zones and warm detailed landmarks once discovered.
-- **UI & Build:** React 19 + React Compiler, Zustand 5, Vite 8, PWA, Oxlint.
-
----
-
 ## Development
 
 ```bash
 npm install
-npm run dev     # local dev server
+npm run dev     # local dev server (http://localhost:3000)
 npm run lint    # oxlint check
 npm run build   # TypeScript + production Vite build
 ```
 
-*Note: `README.md` is the single source-of-truth markdown document for Oddbit.*
+Open `http://localhost:3000/?catalog=1` to launch the interactive 3D Asset Catalog.

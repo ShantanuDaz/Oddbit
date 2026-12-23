@@ -1,14 +1,13 @@
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { Bird } from '../../../entities/Bird';
-import { EnemyBot } from '../../../entities/EnemyBot';
 import { NPC } from '../../../entities/NPC';
 import { Wildlife } from '../../../entities/Wildlife';
 import { getAssetById } from '../../../catalog/AssetRegistry';
 import type { SolidCollider } from '../../../core/Physics';
 import { buildInstancedFromPrototype, type InstanceTransform } from '../../../world/FoliageScatter';
 import { VillageBuilder } from '../../../world/VillageBuilder';
-import { createLoreTablet, type LoadedLevel } from '../../../world/LevelLoader';
+import { createLoreTablet, type LoadedLevel } from '../../world/LoreTablet';
 import { buildPlanetTerrainMesh } from '../../world/PlanetTerrain';
 import type { LevelDefinition } from '../../../core/types';
 import {
@@ -428,14 +427,6 @@ export function buildSolterraPlanet(def: LevelDefinition, parent: THREE.Group): 
     wildlife.push(animal);
   }
 
-  const enemies: EnemyBot[] = [];
-  for (const e of def.enemies ?? []) {
-    const ey = e.z > 31 ? 0.25 : getSolterraHeight(e.x, e.z);
-    const bot = new EnemyBot(e.id, e.x, ey, e.z, e.patrolRadius);
-    parent.add(bot.group, bot.shadow);
-    enemies.push(bot);
-  }
-
   const birds: Bird[] = [];
   for (let i = 0; i < 18; i++) {
     const a = (i / 18) * Math.PI * 2;
@@ -486,7 +477,7 @@ export function buildSolterraPlanet(def: LevelDefinition, parent: THREE.Group): 
     platforms: [],
     platformMeshes: [],
     walkableZones: [{ kind: 'circle', x: 0, z: 0, radius: SOLTERRA_PLAY_RADIUS }],
-    enemies,
+    targets: [],
     wildlife,
     birds,
     npcs,
