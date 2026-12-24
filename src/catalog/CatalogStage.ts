@@ -8,6 +8,7 @@ import {
 } from '../core/Palette';
 import { CharacterFactory } from '../entities/CharacterFactory';
 import { MaterialLibrary } from '../graphics/MaterialLibrary';
+import { loadGlbModel } from '../graphics/ModelLoader';
 import {
   getAssetById,
   type AssetInstance,
@@ -45,6 +46,7 @@ export class CatalogStage {
   private currentInstance: AssetInstance | null = null;
   private currentAssetDef: CatalogAssetDef | null = null;
   private currentBounds = new THREE.Box3();
+  private loadToken = 0;
   private rafId: number | null = null;
   private lastTime = 0;
   private elapsed = 0;
@@ -187,20 +189,46 @@ export class CatalogStage {
     return hero.root;
   }
 
-  public loadAsset(assetId: string, state?: string): AssetMetrics {
+  public loadAsset(assetId: string, state?: string): Promise<AssetMetrics> {
     const def = getAssetById(assetId);
     if (!def) {
-      return { width: 0, height: 0, depth: 0, triangles: 0 };
+      return Promise.resolve({ width: 0, height: 0, depth: 0, triangles: 0 });
     }
 
+    const token = ++this.loadToken;
     this.clearCurrentAsset();
     this.currentAssetDef = def;
     this.assetPivot.rotation.set(0, 0, 0);
+
+    if (def.glbUrl) {
+      const url = def.glbUrl;
+      return loadGlbModel(url)
+        .then((group) => {
+          if (token !== this.loadToken) {
+            return { width: 0, height: 0, depth: 0, triangles: 0 };
+          }
+          const metrics = this.mountInstance({ group });
+          this.renderNow();
+          return metrics;
+        })
+        .catch((err) => {
+          if (token === this.loadToken) {
+            console.error(`[CatalogStage] Failed to load GLB "${url}" for "${def.id}":`, err);
+          }
+          return { width: 0, height: 0, depth: 0, triangles: 0 };
+        });
+    }
 
     const instance = def.create({
       windUniform: this.windUniform,
       state: state ?? def.defaultState,
     });
+    const metrics = this.mountInstance(instance);
+    this.renderNow();
+    return Promise.resolve(metrics);
+  }
+
+  private mountInstance(instance: AssetInstance): AssetMetrics {
     this.currentInstance = instance;
     this.assetPivot.add(instance.group);
     this.assetPivot.updateMatrixWorld(true);

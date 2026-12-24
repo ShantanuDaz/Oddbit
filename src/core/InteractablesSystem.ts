@@ -100,6 +100,41 @@ export class InteractablesSystem {
       }
     }
 
+    if (level.restPoint && !inputLocked && !hasActiveTablet) {
+      const rp = level.restPoint;
+      const nearHome =
+        Math.abs(hero.pos.y - rp.y) < 2.0 &&
+        distSqXZ(hero.pos.x, hero.pos.z, rp.x, rp.z) < 2.8 * 2.8;
+      if (nearHome) {
+        nearbyLabel = rp.label;
+        if (interactPressed) {
+          hero.hp = hero.maxHp;
+          EventBus.emit('HERO_DAMAGED', { hp: hero.hp, maxHp: hero.maxHp });
+          audio.unlock();
+          audio.playAnimalFreed();
+          EventBus.emit('TOAST_SHOW', { text: rp.toast, durationMs: 2600 });
+        }
+      }
+    }
+
+    if (level.interactPoints && !inputLocked && !hasActiveTablet) {
+      for (let i = 0; i < level.interactPoints.length; i++) {
+        const pt = level.interactPoints[i];
+        const r = pt.radius ?? 2.8;
+        if (
+          Math.abs(hero.pos.y - pt.y) < 2.2 &&
+          distSqXZ(hero.pos.x, hero.pos.z, pt.x, pt.z) < r * r
+        ) {
+          nearbyLabel = pt.label;
+          if (interactPressed) {
+            audio.unlock();
+            pt.onInteract(audio);
+          }
+          break;
+        }
+      }
+    }
+
     if (store.nearbyInteractLabel !== nearbyLabel) {
       EventBus.emit('INTERACT_PROMPT', { label: nearbyLabel });
     }

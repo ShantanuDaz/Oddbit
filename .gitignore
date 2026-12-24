@@ -22,3 +22,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Sculta multi-view preview renders
+assets-previews/
+
+# Automated gameplay video captures
+captures/

@@ -43,8 +43,17 @@ export class AudioSynth {
   private streamSource: AudioBufferSourceNode | null = null;
   private streamGain: GainNode | null = null;
 
+  private surfSource: AudioBufferSourceNode | null = null;
+  private surfFilter: BiquadFilterNode | null = null;
+  private surfGain: GainNode | null = null;
+  private surfLfo: OscillatorNode | null = null;
+
   private droneOsc: OscillatorNode | null = null;
   private droneGain: GainNode | null = null;
+
+  private jetpackSource: AudioBufferSourceNode | null = null;
+  private jetpackFilter: BiquadFilterNode | null = null;
+  private jetpackGain: GainNode | null = null;
 
   public unlock(): void {
     if (!this.ctx && typeof window !== 'undefined') {
@@ -228,6 +237,37 @@ export class AudioSynth {
 
     this.streamSource = streamSrc;
     this.streamGain = streamGain;
+
+    // 3. Coastal ocean surf wash (slow ~8.5s LFO-modulated lowpass noise, starts silent at 0)
+    const surfSrc = this.ctx.createBufferSource();
+    surfSrc.buffer = this.stereoNoiseBuffer;
+    surfSrc.loop = true;
+
+    const surfLp = this.ctx.createBiquadFilter();
+    surfLp.type = 'lowpass';
+    surfLp.Q.setValueAtTime(0.65, now);
+    surfLp.frequency.setValueAtTime(340, now);
+
+    const surfGain = this.ctx.createGain();
+    surfGain.gain.setValueAtTime(0, now);
+
+    const surfLfo = this.ctx.createOscillator();
+    surfLfo.frequency.setValueAtTime(1 / 8.5, now);
+    const surfLfoDepth = this.ctx.createGain();
+    surfLfoDepth.gain.setValueAtTime(210, now);
+    surfLfo.connect(surfLfoDepth);
+    surfLfoDepth.connect(surfLp.frequency);
+
+    surfSrc.connect(surfLp);
+    surfLp.connect(surfGain);
+    surfGain.connect(this.ambientBus);
+    surfSrc.start(now);
+    surfLfo.start(now);
+
+    this.surfSource = surfSrc;
+    this.surfFilter = surfLp;
+    this.surfGain = surfGain;
+    this.surfLfo = surfLfo;
   }
 
   public stopAmbientBed(): void {
@@ -236,6 +276,8 @@ export class AudioSynth {
       this.lfoA?.stop();
       this.lfoB?.stop();
       this.streamSource?.stop();
+      this.surfSource?.stop();
+      this.surfLfo?.stop();
     } catch {
       // Ignore already stopped sources
     }
@@ -246,6 +288,10 @@ export class AudioSynth {
     this.lfoB = null;
     this.streamSource = null;
     this.streamGain = null;
+    this.surfSource = null;
+    this.surfFilter = null;
+    this.surfGain = null;
+    this.surfLfo = null;
   }
 
   /**
@@ -267,6 +313,19 @@ export class AudioSynth {
     if (!this.ctx || !this.streamGain) return;
     const target = this.muted ? 0 : Math.max(0, Math.min(1, proximity01)) * 0.085;
     this.streamGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.25);
+  }
+
+  /**
+   * Smoothly fades gentle coastal ocean surf waves in when approaching shoreline/pier water.
+   */
+  public setOceanProximity(proximity01: number): void {
+    if (!this.ctx || !this.surfGain) return;
+    const clamped = Math.max(0, Math.min(1, proximity01));
+    const target = this.muted ? 0 : clamped * 0.14;
+    this.surfGain.gain.setTargetAtTime(target, this.ctx.currentTime, 0.4);
+    if (this.surfFilter) {
+      this.surfFilter.frequency.setTargetAtTime(240 + clamped * 280, this.ctx.currentTime, 0.4);
+    }
   }
 
   /**
@@ -529,6 +588,66 @@ export class AudioSynth {
 
   public playHit(): void {
     this.playTone(F_LYDIAN.B3, F_LYDIAN.F3, 0.16, 'triangle', 0.045, false);
+  }
+
+  public playJumpPad(): void {
+    this.playTone(F_LYDIAN.C4, F_LYDIAN.F5, 0.26, 'triangle', 0.065, true);
+    this.playTone(F_LYDIAN.G4, F_LYDIAN.C5, 0.18, 'sine', 0.045, true);
+  }
+
+  public playMagBoost(): void {
+    this.playTone(F_LYDIAN.E4, F_LYDIAN.E5, 0.22, 'sawtooth', 0.025, true);
+    this.playTone(F_LYDIAN.G4, F_LYDIAN.F5, 0.2, 'sine', 0.04, true);
+  }
+
+  public playBallBounce(): void {
+    this.playTone(F_LYDIAN.G3, F_LYDIAN.D4, 0.12, 'sine', 0.06, false);
+  }
+
+  public playGoalFanfare(): void {
+    this.playAcousticPluck(F_LYDIAN.C5, 0.08);
+    setTimeout(() => this.playAcousticPluck(F_LYDIAN.E5, 0.08), 110);
+    setTimeout(() => this.playAcousticPluck(F_LYDIAN.F5, 0.095), 240);
+  }
+
+  /**
+   * Soft, pleasant whooshing thruster hum for the Hero's Jetpack.
+   * Ramps pitch smoothly with flight intensity (forward speed or boost dash) and cuts cleanly on release.
+   */
+  public setJetpackThrust(active: boolean, intensity = 0): void {
+    if (!this.ctx || !this.masterGain || !this.stereoNoiseBuffer || this.ctx.state !== 'running') {
+      return;
+    }
+    const now = this.ctx.currentTime;
+    if (!this.jetpackSource && active) {
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.stereoNoiseBuffer;
+      src.loop = true;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'bandpass';
+      filter.Q.setValueAtTime(1.1, now);
+      filter.frequency.setValueAtTime(520, now);
+
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(0.0001, now);
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      src.start(now);
+
+      this.jetpackSource = src;
+      this.jetpackFilter = filter;
+      this.jetpackGain = gain;
+    }
+    if (this.jetpackGain && this.jetpackFilter) {
+      const clamped = Math.max(0, Math.min(1, intensity));
+      const targetGain = this.muted || !active ? 0.0001 : 0.088 + clamped * 0.036;
+      const targetFreq = active ? 640 + clamped * 340 : 280;
+      this.jetpackGain.gain.setTargetAtTime(targetGain, now, active ? 0.05 : 0.06);
+      this.jetpackFilter.frequency.setTargetAtTime(targetFreq, now, 0.07);
+    }
   }
 
   private playTone(

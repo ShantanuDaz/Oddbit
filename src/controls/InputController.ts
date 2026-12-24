@@ -522,6 +522,7 @@ export class InputController {
       else if (e.code === 'KeyQ') this.bufferAction('weaponToggle');
       else if (e.code === 'KeyV') this.bufferAction('toggleFirstPerson');
       else if (e.code === 'KeyM') EventBus.emit('MAP_TOGGLE');
+      else if (e.code === 'KeyT') EventBus.emit('TIME_OF_DAY_CYCLE');
       else if (e.code === 'Digit1') this.queuedSelectWeapon = 'gun';
       else if (e.code === 'Digit2') this.queuedSelectWeapon = 'sword';
     }

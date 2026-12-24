@@ -60,8 +60,8 @@ export const SOLTERRA_ASSET_DEFS: readonly CatalogAssetDef[] = [
   },
   {
     id: 'solterra:welcome_arch', name: 'Launchpad Welcome Arch', category: 'architecture', biome: 'temperate_forest',
-    sourceFile: 'src/game/planets/home-planet/assets/launchpad.ts', aliases: ['arch', 'launchpad', 'welcome'], tags: ['solterra', 'landmark'],
-    footprint: { shape: 'box', width: 10.5, depth: 2.0, clearance: 0.5 }, placement: { surface: 'any', walkable: true, blocksMovement: false, supportsInstancing: false, randomYaw: false, scaleRange: [1, 1] },
+    sourceFile: 'public/models/solterra/welcome-arch.glb', glbUrl: '/models/solterra/welcome-arch.glb', aliases: ['arch', 'launchpad', 'welcome'], tags: ['solterra', 'landmark', 'glb'],
+    footprint: { shape: 'box', width: 11.6, depth: 2.0, clearance: 0.5 }, placement: { surface: 'any', walkable: true, blocksMovement: false, supportsInstancing: false, randomYaw: false, scaleRange: [1, 1] },
     wind: { enabled: false, swayAmplitude: 0, trunkAnchorY: 0 }, useCase: 'Welcoming glowing archway in front of Launchpad Zero.',
     create: () => ({ group: createWelcomeArch() }),
   },
@@ -81,8 +81,8 @@ export const SOLTERRA_ASSET_DEFS: readonly CatalogAssetDef[] = [
   },
   {
     id: 'solterra:cafe_pod', name: 'Horizon Café Pod', category: 'architecture', biome: 'temperate_forest',
-    sourceFile: 'src/game/planets/home-planet/assets/promenade.ts', aliases: ['cafe', 'pod', 'shop', 'umbrella'], tags: ['solterra', 'plaza'],
-    footprint: { shape: 'box', width: 5.2, depth: 3.8, clearance: 0.8 }, placement: { surface: 'any', walkable: false, blocksMovement: true, supportsInstancing: false, randomYaw: true, scaleRange: [1, 1.1] },
+    sourceFile: 'public/models/solterra/cafe-pod.glb', glbUrl: '/models/solterra/cafe-pod.glb', aliases: ['cafe', 'pod', 'shop', 'umbrella'], tags: ['solterra', 'plaza', 'glb'],
+    footprint: { shape: 'box', width: 6.6, depth: 4.0, clearance: 0.8 }, placement: { surface: 'any', walkable: false, blocksMovement: true, supportsInstancing: false, randomYaw: true, scaleRange: [1, 1.1] },
     wind: { enabled: false, swayAmplitude: 0, trunkAnchorY: 0 }, useCase: 'Open-air café kiosk along the Horizon Promenade.',
     create: () => ({ group: createCafePod() }),
   },

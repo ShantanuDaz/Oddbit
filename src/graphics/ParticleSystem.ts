@@ -67,6 +67,7 @@ export class ParticleSystem {
 
   private readonly shockwaves: ShockwaveRing[] = [];
   private readonly dummy = new THREE.Object3D();
+  private readonly jetSparkColor = new THREE.Color();
 
   constructor(pollenCount = 90, sparkPoolSize = 48, dustPoolSize = 32) {
     // 1. Pooled slow-drifting golden pollen motes & occasional falling leaf petals (single InstancedMesh)
@@ -119,9 +120,9 @@ export class ParticleSystem {
     // 2. Pooled impact sparks via single InstancedMesh
     const sparkGeo = new THREE.OctahedronGeometry(0.08, 0);
     const sparkMat = new THREE.MeshBasicMaterial({
-      color: PALETTE.HERO1_CORE,
+      color: 0xffffff,
       transparent: true,
-      opacity: 0.9,
+      opacity: 0.94,
       blending: THREE.AdditiveBlending,
       depthWrite: false,
     });
@@ -129,6 +130,7 @@ export class ParticleSystem {
     this.sparkMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.sparkMesh.frustumCulled = false;
 
+    const defaultSparkColor = new THREE.Color(PALETTE.HERO1_CORE);
     for (let i = 0; i < sparkPoolSize; i++) {
       this.sparks.push({
         active: false,
@@ -145,8 +147,10 @@ export class ParticleSystem {
       this.dummy.scale.setScalar(0);
       this.dummy.updateMatrix();
       this.sparkMesh.setMatrixAt(i, this.dummy.matrix);
+      this.sparkMesh.setColorAt(i, defaultSparkColor);
     }
     this.sparkMesh.instanceMatrix.needsUpdate = true;
+    if (this.sparkMesh.instanceColor) this.sparkMesh.instanceColor.needsUpdate = true;
     this.group.add(this.sparkMesh);
 
     // 3. Pooled footstep / jump-landing dust puffs
@@ -208,6 +212,7 @@ export class ParticleSystem {
   }
 
   public spawnSeverSparks(x: number, y: number, z: number, count = 8): void {
+    const tmpColor = new THREE.Color(PALETTE.HERO1_CORE);
     let spawned = 0;
     for (let i = 0; i < this.sparks.length && spawned < count; i++) {
       const s = this.sparks[i];
@@ -223,7 +228,53 @@ export class ParticleSystem {
       s.vz = Math.sin(angle) * speed;
       s.life = 0;
       s.maxLife = 0.35 + Math.random() * 0.15;
+      this.sparkMesh.setColorAt(i, tmpColor);
       spawned += 1;
+    }
+    if (spawned > 0 && this.sparkMesh.instanceColor) {
+      this.sparkMesh.instanceColor.needsUpdate = true;
+    }
+  }
+
+  public spawnJetpackExhaust(x: number, y: number, z: number, isBoosted = false): void {
+    const sparkColor = this.jetSparkColor;
+    let sparksSpawned = 0;
+    for (let i = 0; i < this.sparks.length && sparksSpawned < 2; i++) {
+      const s = this.sparks[i];
+      if (s.active) continue;
+      const warm = Math.random() > 0.35;
+      sparkColor.setHex(isBoosted ? (warm ? 0xffd266 : 0x9cf7ff) : warm ? 0xffa838 : 0x5ef2ff);
+      s.active = true;
+      s.x = x + (Math.random() - 0.5) * 0.06;
+      s.y = y;
+      s.z = z + (Math.random() - 0.5) * 0.06;
+      s.vx = (Math.random() - 0.5) * 0.9;
+      s.vy = -(3.2 + Math.random() * (isBoosted ? 2.6 : 1.5));
+      s.vz = (Math.random() - 0.5) * 0.9;
+      s.life = 0;
+      s.maxLife = 0.22 + Math.random() * 0.12;
+      this.sparkMesh.setColorAt(i, sparkColor);
+      sparksSpawned += 1;
+    }
+    if (sparksSpawned > 0 && this.sparkMesh.instanceColor) {
+      this.sparkMesh.instanceColor.needsUpdate = true;
+    }
+
+    // Soft downward smoke puff
+    for (let i = 0; i < this.dust.length; i++) {
+      const d = this.dust[i];
+      if (d.active) continue;
+      d.active = true;
+      d.x = x + (Math.random() - 0.5) * 0.08;
+      d.y = y - 0.06;
+      d.z = z + (Math.random() - 0.5) * 0.08;
+      d.vx = (Math.random() - 0.5) * 0.45;
+      d.vy = -(1.4 + Math.random() * 0.7);
+      d.vz = (Math.random() - 0.5) * 0.45;
+      d.life = 0;
+      d.maxLife = 0.3 + Math.random() * 0.14;
+      d.baseScale = isBoosted ? 0.95 : 0.65;
+      break;
     }
   }
 
@@ -248,7 +299,7 @@ export class ParticleSystem {
     }
   }
 
-  public spawnShockwave(x: number, y: number, z: number, colorHex = PALETTE.RESONANCE_CYAN): void {
+  public spawnShockwave(x: number, y: number, z: number, colorHex: number = PALETTE.RESONANCE_CYAN): void {
     for (let i = 0; i < this.shockwaves.length; i++) {
       const sw = this.shockwaves[i];
       if (sw.active) continue;

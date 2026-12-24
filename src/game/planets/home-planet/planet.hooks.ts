@@ -7,10 +7,10 @@ import { solterraLiveRefs } from './planet.builder';
  * - Rotating Holo-Earth Globe above Horizon Promenade fountain
  * - Rotating Vintage Red Bicycle turntable inside the Relic Garden gazebo
  * - Slowly turning Skyglass Observatory crown light-ring
- * - Gentle hovering Holo-Ball bob in the central plaza
+ * (Holo-Ball physics are driven live by `InteractiveToysSystem`.)
  */
 export const homePlanetHooks: LevelHooks = {
-  onUpdate(dt, elapsed) {
+  onUpdate(dt, elapsed, _level, extras) {
     if (solterraLiveRefs.orrerySpin) {
       solterraLiveRefs.orrerySpin.rotation.y += dt * 0.48;
     }
@@ -23,9 +23,12 @@ export const homePlanetHooks: LevelHooks = {
     if (solterraLiveRefs.observatoryRing) {
       solterraLiveRefs.observatoryRing.rotation.y += dt * 0.25;
     }
-    if (solterraLiveRefs.holoBall) {
-      solterraLiveRefs.holoBall.position.y = Math.abs(Math.sin(elapsed * 1.4)) * 0.35;
-      solterraLiveRefs.holoBall.rotation.y += dt * 0.35;
+    if (solterraLiveRefs.homeBeaconMat) {
+      solterraLiveRefs.homeBeaconMat.emissiveIntensity = 1.0 + 0.55 * Math.sin(elapsed * 3.0);
+    }
+    if (extras) {
+      solterraLiveRefs.funHouse?.update(dt, elapsed, extras.particles, extras.audio);
+      solterraLiveRefs.hunting?.update(dt, elapsed, extras.hero, extras.particles, extras.audio);
     }
   },
 };

@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Compass, Eye, Home, Pause, RotateCcw, Sparkles, Volume2, VolumeX } from 'lucide-react';
+import {
+  Compass,
+  Crosshair,
+  Moon,
+  Pause,
+  Star,
+  Sun,
+  Sunrise,
+  Sunset,
+  Sword,
+} from 'lucide-react';
 import { EventBus } from '../core/EventBus';
 import type { LevelDefinition, NpcActionDef } from '../core/types';
 import type { InputDeviceKind } from '../controls/InputController';
@@ -32,6 +42,7 @@ const MAP_CELL_SIZE = 7.0;
 
 function computeExploredPercent(level: LevelDefinition | null, explored: Set<string>): number {
   if (!level) return 0;
+  if (level.fullyExplored) return 100;
   let totalCells = 0;
   let seenCells = 0;
   const playRadius = PLANET_REGISTRY[level.id]?.terrain?.playRadius;
@@ -62,9 +73,20 @@ function computeExploredPercent(level: LevelDefinition | null, explored: Set<str
   return totalCells === 0 ? 0 : Math.min(100, Math.round((seenCells / totalCells) * 100));
 }
 
+function renderTimeIcon(label: string) {
+  const lower = label.toLowerCase();
+  if (lower.includes('night') || lower.includes('moon')) return <Moon size={14} />;
+  if (lower.includes('sunset') || lower.includes('dusk')) return <Sunset size={14} />;
+  if (lower.includes('sunrise') || lower.includes('dawn')) return <Sunrise size={14} />;
+  return <Sun size={14} />;
+}
+
 /**
- * Decoupled HUD controller: listens to EventBus events from gameplay systems
- * and coordinates top bar, interact prompt, map toggle, NPC dialogue, and extracted overlays.
+ * Decoupled, stylized game HUD controller:
+ * - Top-Left: Explorer cluster (Planet title, subtitle, 5-segment health bar)
+ * - Top-Right: Badges counter, Time-of-Day chip, Map & Pause icon buttons
+ * - Bottom-Right: Weapon Switcher (Sword/Gun) & sleek Vertical Jetpack Fuel Gauge
+ * - Bottom-Center: Contextual interact prompt & 5s fade-out controls hint
  */
 export function HUDController({
   getCurrentLevelDef,
@@ -100,8 +122,18 @@ export function HUDController({
   const [pointerLocked, setPointerLocked] = useState(false);
   const [inputDevice, setInputDevice] = useState<InputDeviceKind>('keyboard_mouse');
   const [captionText, setCaptionText] = useState<string | null>(null);
-  const [tutorialPrompt, setTutorialPrompt] = useState<string | null>(null);
   const captionTimerRef = useRef<number | null>(null);
+  const [toastText, setToastText] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const [jetpackFuel, setJetpackFuel] = useState(1);
+  const [jetpackActive, setJetpackActive] = useState(false);
+  const [timeLabel, setTimeLabel] = useState('Morning');
+  const [showControlsHint, setShowControlsHint] = useState(true);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setShowControlsHint(false), 5200);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   useEffect(() => {
     const store = useGameStore.getState();
@@ -109,7 +141,6 @@ export function HUDController({
       EventBus.on('LEVEL_STATS', (stats) => {
         store.setLevelStats(stats);
         setCaptionText(null);
-        setTutorialPrompt(null);
         setPaused(false);
         setPauseSettingsOpen(false);
         let saved = exploredByPlanetRef.current.get(stats.levelId);
@@ -175,19 +206,29 @@ export function HUDController({
         if (captionTimerRef.current !== null) window.clearTimeout(captionTimerRef.current);
         captionTimerRef.current = window.setTimeout(() => { setCaptionText(null); captionTimerRef.current = null; }, durationMs);
       }),
-      EventBus.on('TUTORIAL_PROMPT', ({ label }) => setTutorialPrompt(label)),
+      EventBus.on('TOAST_SHOW', ({ text, durationMs = 2000 }) => {
+        setToastText(text);
+        if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+        toastTimerRef.current = window.setTimeout(() => { setToastText(null); toastTimerRef.current = null; }, durationMs);
+      }),
       EventBus.on('LEVEL_COMPLETE', ({ levelId, levelName: name }) => { void store.completeCurrentLevel(levelId, name); }),
       EventBus.on('INPUT_DEVICE_CHANGED', ({ device }) => setInputDevice(device)),
       EventBus.on('GAME_PAUSED', ({ paused: nextPaused }) => { setPaused(nextPaused); if (!nextPaused) setPauseSettingsOpen(false); }),
       EventBus.on('CAMERA_MODE_CHANGED', ({ mode }) => setCameraMode(mode)),
       EventBus.on('STANCE_CHANGED', ({ stance: nextStance }) => setStance(nextStance)),
       EventBus.on('WEAPON_CHANGED', ({ weapon: next }) => setWeapon(next)),
+      EventBus.on('JETPACK_UPDATE', ({ fuel, active }) => {
+        setJetpackFuel(fuel);
+        setJetpackActive(active);
+      }),
+      EventBus.on('TIME_OF_DAY_UPDATE', ({ label }) => setTimeLabel(label)),
     ];
     const onPointerLockChange = () => setPointerLocked(Boolean(document.pointerLockElement));
     document.addEventListener('pointerlockchange', onPointerLockChange);
     return () => {
       document.removeEventListener('pointerlockchange', onPointerLockChange);
       if (captionTimerRef.current !== null) window.clearTimeout(captionTimerRef.current);
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
       for (const unsub of unsubs) unsub();
     };
   }, []);
@@ -195,7 +236,7 @@ export function HUDController({
   useEffect(() => {
     if (activeTablet || levelCompleted) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code === 'Escape' && !e.repeat) {
+      if ((e.code === 'Escape' || e.key === '?') && !e.repeat) {
         setPaused((prev) => {
           const next = !prev;
           if (!next) setPauseSettingsOpen(false);
@@ -214,50 +255,66 @@ export function HUDController({
     EventBus.emit('GAME_PAUSED', { paused: next });
   };
 
+  const isLowHp = hp <= 2;
+  const jetLow = jetpackFuel < 0.25;
+  const jetIdleFull = !jetpackActive && jetpackFuel >= 0.99;
+
   return (
     <>
       <div className="hud-top">
-        <div className="hud-panel">
-          <div className="hud-title">{levelName}</div>
-          <div className="hud-subtitle">{levelSubtitle}</div>
-          <div className="hud-hearts" aria-label="Resonance Health">
+        {/* Top-Left: Compact Explorer Cluster */}
+        <div className="hud-explorer-cluster">
+          <div className="hud-title-row">
+            <span className="hud-title">{levelName}</span>
+            {levelSubtitle && <span className="hud-subtitle">{levelSubtitle}</span>}
+          </div>
+          <div
+            className={`hud-health-bar ${isLowHp ? 'low-hp' : ''}`}
+            aria-label={`Health ${hp} of ${maxHp}`}
+          >
             {Array.from({ length: maxHp }).map((_, i) => (
-              <span key={i} className={`hud-pip ${i < hp ? 'active' : ''}`} />
+              <span key={i} className={`hud-hp-segment ${i < hp ? 'active' : ''}`} />
             ))}
           </div>
         </div>
-        <div className="hud-panel hud-stats">
-          <span className="stat-chip"><Sparkles size={14} color="#ffe066" />Badges {shardsCollected}/{shardsTotal}</span>
-          <div className="hud-sound-bar" title="Adjust Volume">
+
+        {/* Top-Right: Minimal Play Counters Only (Badges, Time-of-Day, Map + Pause) */}
+        <div className="hud-counters-cluster">
+          <div className="hud-pill hud-badges-pill" title="Badges Collected">
+            <Star size={14} className="hud-star-icon" />
+            <span>{shardsCollected} / {shardsTotal}</span>
+          </div>
+
+          <button
+            type="button"
+            className="hud-pill hud-tod-pill"
+            onClick={(e) => { e.currentTarget.blur(); EventBus.emit('TIME_OF_DAY_CYCLE'); }}
+            title="Cycle Time of Day (T)"
+          >
+            <span className="hud-tod-icon">{renderTimeIcon(timeLabel)}</span>
+            <span>{timeLabel}</span>
+          </button>
+
+          <div className="hud-icon-pair">
             <button
               type="button"
-              className="hud-sound-btn"
-              onClick={() => void updateProfile({ audioMuted: !profile.audioMuted }).then(() => onProfileChanged())}
-              aria-label={profile.audioMuted ? 'Unmute Audio' : 'Mute Audio'}
+              className="hud-circle-btn"
+              onClick={(e) => { e.currentTarget.blur(); EventBus.emit('MAP_TOGGLE'); }}
+              title="Planet Map (M)"
+              aria-label="Open Map"
             >
-              {profile.audioMuted || (profile.audioVolume ?? 0.7) === 0 ? <VolumeX size={14} /> : <Volume2 size={14} />}
+              <Compass size={16} />
             </button>
-            <input
-              type="range"
-              min={0}
-              max={100}
-              value={profile.audioMuted ? 0 : Math.round((profile.audioVolume ?? 0.7) * 100)}
-              className="volume-slider hud-volume-slider"
-              aria-label="Volume"
-              onChange={(e) => {
-                const nextVol = Number(e.target.value) / 100;
-                void updateProfile({ audioVolume: nextVol, audioMuted: nextVol === 0 }).then(() => onProfileChanged());
-              }}
-            />
+            <button
+              type="button"
+              className="hud-circle-btn"
+              onClick={(e) => { e.currentTarget.blur(); togglePause(!paused); }}
+              title="Pause (Esc)"
+              aria-label="Pause Game"
+            >
+              <Pause size={16} />
+            </button>
           </div>
-          <button type="button" className="hud-btn" onClick={(e) => { e.currentTarget.blur(); EventBus.emit('WEAPON_SET', { weapon: weapon === 'gun' ? 'sword' : 'gun' }); }} title="Switch Weapon (1 Gun / 2 Sword)">
-            {weapon === 'gun' ? 'Gun (1)' : 'Sword (2)'}
-          </button>
-          <button type="button" className="hud-btn" onClick={(e) => { e.currentTarget.blur(); EventBus.emit('MAP_TOGGLE'); }} title="Planet Map (M)"><Compass size={14} />Map</button>
-          <button type="button" className="hud-btn" onClick={(e) => { e.currentTarget.blur(); EventBus.emit('CAMERA_MODE_TOGGLE'); }} title="Switch Camera (V)"><Eye size={14} />{cameraMode === 'first_person' ? '1st' : '3rd'}</button>
-          <button type="button" className="hud-btn" onClick={(e) => { e.currentTarget.blur(); onRestart(); }} title="Restart Level"><RotateCcw size={14} />Reset</button>
-          <button type="button" className="hud-btn" onClick={(e) => { e.currentTarget.blur(); togglePause(!paused); }} title="Pause (Esc)"><Pause size={14} /></button>
-          <button type="button" className="hud-btn" onClick={(e) => { e.currentTarget.blur(); onReturnToLobby(); }} title="Return to Lobby"><Home size={14} />Lobby</button>
         </div>
       </div>
 
@@ -265,24 +322,90 @@ export function HUDController({
         <CrosshairOverlay stance={stance} inputDevice={inputDevice} pointerLocked={pointerLocked} />
       )}
 
-      {nearbyInteractLabel && !activeTablet && !isTouchDevice && (
-        <div className="interact-prompt">
-          {inputDevice === 'gamepad' ? nearbyInteractLabel.replace('[E]', '[Y]') : inputDevice === 'touch' ? nearbyInteractLabel.replace('[E]', 'Tap') : nearbyInteractLabel}
+      {/* Bottom-Right: Compact Weapon Switcher & Vertical Jetpack Fuel Gauge */}
+      {!paused && !activeTablet && !activeNpc && !mapOpen && !levelCompleted && (
+        <div className="hud-bottom-right">
+          <div
+            className={`hud-jetpack-dock ${jetpackActive ? 'active' : ''} ${jetLow ? 'low' : ''} ${jetIdleFull ? 'idle-full' : ''}`}
+            aria-label={`Jetpack Fuel ${Math.round(jetpackFuel * 100)}%`}
+          >
+            <div className="hud-jetpack-track">
+              <div
+                className="hud-jetpack-fill"
+                style={{ height: `${Math.round(jetpackFuel * 100)}%` }}
+              />
+            </div>
+            <span className="hud-jetpack-label">JET</span>
+          </div>
+
+          <div className="hud-weapon-dock" role="group" aria-label="Weapon Switcher">
+            <button
+              type="button"
+              className={`hud-weapon-slot ${weapon === 'gun' ? 'active' : ''}`}
+              onClick={(e) => { e.currentTarget.blur(); EventBus.emit('WEAPON_SET', { weapon: 'gun' }); }}
+              title="Space Gun (1)"
+              aria-label="Equip Space Gun"
+            >
+              <Crosshair size={18} />
+              <span className="hud-weapon-key">1</span>
+            </button>
+            <button
+              type="button"
+              className={`hud-weapon-slot ${weapon === 'sword' ? 'active' : ''}`}
+              onClick={(e) => { e.currentTarget.blur(); EventBus.emit('WEAPON_SET', { weapon: 'sword' }); }}
+              title="Sword (2)"
+              aria-label="Equip Sword"
+            >
+              <Sword size={18} />
+              <span className="hud-weapon-key">2</span>
+            </button>
+          </div>
         </div>
       )}
-      {tutorialPrompt && !activeTablet && !nearbyInteractLabel && !isTouchDevice && <div className="tutorial-prompt">{tutorialPrompt}</div>}
+
+      {/* Bottom-Center: Clean Contextual Interact Prompt Only */}
+      {nearbyInteractLabel && !activeTablet && !isTouchDevice && !paused && !activeNpc && !mapOpen && (
+        <div className="interact-prompt">
+          {inputDevice === 'gamepad'
+            ? nearbyInteractLabel.replace('[E]', '[Y]')
+            : inputDevice === 'touch'
+              ? nearbyInteractLabel.replace('[E]', 'Tap')
+              : nearbyInteractLabel}
+        </div>
+      )}
+
+      {/* First-5s subtle fade-out controls hint */}
+      {showControlsHint && !paused && !activeTablet && !activeNpc && !mapOpen && !isTouchDevice && (
+        <div className="hud-controls-hint">
+          Press <kbd>?</kbd> or <kbd>Esc</kbd> for Controls
+        </div>
+      )}
+
       {captionText && !activeTablet && <div className="story-caption">{captionText}</div>}
+      {toastText && !activeTablet && <div className="hud-toast">{toastText}</div>}
       {activeTablet && <LoreTabletModal tablet={activeTablet} onClose={() => setActiveTablet(null)} />}
+
       {paused && !levelCompleted && (
         <PauseOverlay
           fps={fps}
+          cameraMode={cameraMode}
+          audioVolume={profile.audioVolume ?? 0.7}
+          audioMuted={Boolean(profile.audioMuted)}
           settingsOpen={pauseSettingsOpen}
           onResume={() => togglePause(false)}
           onToggleSettings={() => setPauseSettingsOpen((v) => !v)}
           onCloseSettings={() => setPauseSettingsOpen(false)}
+          onToggleCamera={() => EventBus.emit('CAMERA_MODE_TOGGLE')}
+          onRestart={() => { togglePause(false); onRestart(); }}
+          onReturnToLobby={() => { togglePause(false); onReturnToLobby(); }}
+          onToggleMute={() => void updateProfile({ audioMuted: !profile.audioMuted }).then(() => onProfileChanged())}
+          onVolumeChange={(nextVol) => {
+            void updateProfile({ audioVolume: nextVol, audioMuted: nextVol === 0 }).then(() => onProfileChanged());
+          }}
           onProfileChanged={onProfileChanged}
         />
       )}
+
       {levelCompleted && (
         <LevelCompleteModal
           levelName={levelName}
@@ -292,6 +415,7 @@ export function HUDController({
           onReturnToLobby={onReturnToLobby}
         />
       )}
+
       {activeNpc && (
         <NpcDialogue
           name={activeNpc.name}
@@ -306,6 +430,7 @@ export function HUDController({
           }}
         />
       )}
+
       {mapOpen && getCurrentLevelDef?.() && (() => {
         const currentDef = getCurrentLevelDef();
         if (!currentDef) return null;

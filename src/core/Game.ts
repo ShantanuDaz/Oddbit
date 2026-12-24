@@ -12,13 +12,17 @@ import { AudioController } from '../audio/AudioController';
 import { CombatVFXPool } from '../combat/CombatVFXPool';
 import { EntityManager } from '../entities/EntityManager';
 import { Hero } from '../entities/Hero';
+import * as THREE from 'three';
+import { AssetDisposal } from './AssetDisposal';
 import { MaterialLibrary } from '../graphics/MaterialLibrary';
 import { ParticleSystem } from '../graphics/ParticleSystem';
 import { useGameStore } from '../state/useGameStore';
 import type { LevelHooks, LoadedLevel } from '../game/world/LoreTablet';
 import { PLANET_REGISTRY } from '../game/planets/planet-registry';
 import { CombatRunner } from './CombatRunner';
+import { attachDevBridge, detachDevBridge } from './DevBridge';
 import { InteractablesSystem } from './InteractablesSystem';
+import { createColliderDebugGroup } from './Physics';
 
 const LOCKED_LOCOMOTION = {
   moveX: 0,
@@ -59,10 +63,26 @@ export class Game {
   private inputLocked = false;
   private logRenderStatsOnce = false;
   private posEmitTimer = 0;
+  private boostTrailTimer = 0;
+  private jetpackVfxTimer = 0;
+  private lastJetpackFuel = -1;
+  private lastJetpackActive = false;
+  private readonly nozzleLeftPos = new THREE.Vector3();
+  private readonly nozzleRightPos = new THREE.Vector3();
+  private lastTodLabel = '';
+  private colliderDebugGroup: THREE.Group | null = null;
+  private colliderDebugEnabled = false;
   private readonly remotePlayers = new Map<string, Hero>();
   private readonly handleAudioGesture = (): void => {
     this.audio.unlock();
     this.audio.startAmbientBed();
+  };
+  private readonly handleDebugKey = (e: KeyboardEvent): void => {
+    if (e.code === 'F9' && !e.repeat) {
+      e.preventDefault();
+      this.colliderDebugEnabled = !this.colliderDebugEnabled;
+      this.syncColliderDebug();
+    }
   };
 
   constructor(canvas: HTMLCanvasElement) {
@@ -72,14 +92,17 @@ export class Game {
     this.engine.scene.add(this.particles.group);
     window.addEventListener('pointerdown', this.handleAudioGesture);
     window.addEventListener('keydown', this.handleAudioGesture);
+    window.addEventListener('keydown', this.handleDebugKey);
 
     this.eventUnsubs.push(
       EventBus.on('PLAYER_INPUT_LOCKED', ({ locked }) => {
         this.inputLocked = locked;
+        if (locked) this.audio.setJetpackThrust(false);
         this.inputManager.setPointerLockEnabled(!locked && !this.paused && !this.lobbyMode);
       }),
       EventBus.on('GAME_PAUSED', ({ paused }) => {
         this.paused = paused;
+        if (paused) this.audio.setJetpackThrust(false);
         this.inputManager.setPointerLockEnabled(!paused && !this.inputLocked && !this.lobbyMode);
       }),
       EventBus.on('CAMERA_MODE_TOGGLE', () => {
@@ -91,6 +114,12 @@ export class Game {
       }),
       EventBus.on('WEAPON_SET', ({ weapon }) => {
         this.combat.setWeapon(weapon, this.hero);
+      }),
+      EventBus.on('TIME_OF_DAY_CYCLE', () => {
+        const { hour, label } = this.engine.cycleTimeOfDay();
+        this.lastTodLabel = label;
+        EventBus.emit('TIME_OF_DAY_UPDATE', { hour, label });
+        EventBus.emit('TOAST_SHOW', { text: `Sky: ${label}`, durationMs: 1400 });
       })
     );
 
@@ -105,6 +134,18 @@ export class Game {
         }
       }
     );
+
+    if (import.meta.env.DEV) {
+      attachDevBridge({
+        engine: this.engine,
+        hero: this.hero,
+        combat: this.combat,
+        getLoadedLevel: () => this.loadedLevel,
+        getCurrentDef: () => this.currentDef,
+        travelToPlanet: (planetId) => this.travelToPlanet(planetId),
+        beginJourney: () => this.beginJourney(),
+      });
+    }
   }
 
   public loadLevel(def: LevelDefinition, hooks?: LevelHooks): void {
@@ -115,6 +156,7 @@ export class Game {
     this.awaitingDiveComplete = false;
     this.logRenderStatsOnce = true;
     this.audioController.resetLevelState();
+    this.colliderDebugGroup = null;
     this.engine.clearLevel();
     this.combatVfx.clearAll();
     this.combatRunner.reset(this.hero);
@@ -132,6 +174,7 @@ export class Game {
     this.combat.reset();
 
     const profile = useGameStore.getState().profile;
+    this.engine.setQuality(profile.highQuality);
     this.hero.applyProfile(profile);
     this.audio.setMuted(profile.audioMuted);
     this.audio.setVolume(profile.audioVolume ?? 0.7);
@@ -139,6 +182,9 @@ export class Game {
     this.engine.levelGroup.add(this.hero.group);
     this.engine.levelGroup.add(this.hero.shadow);
     this.hero.spawnAt(def.spawn);
+    if (this.colliderDebugEnabled) {
+      this.syncColliderDebug();
+    }
 
     const stats = {
       levelId: def.id,
@@ -193,6 +239,7 @@ export class Game {
 
   public refreshHeroProfile(): void {
     const profile = useGameStore.getState().profile;
+    this.engine.setQuality(profile.highQuality);
     this.hero.applyProfile(profile, 0);
     this.audio.setMuted(profile.audioMuted);
     this.audio.setVolume(profile.audioVolume ?? 0.7);
@@ -382,8 +429,11 @@ export class Game {
         this.loadedLevel.terrainHeightFn,
         this.loadedLevel.colliders,
         this.loadedLevel.waterY,
-        this.loadedLevel.maxWadeDepth
+        this.loadedLevel.maxWadeDepth,
+        input.actions.jump.isHeld
       );
+
+      this.updateJetpackFeedback(dt);
     } else {
       const pressedMoves = this.inputManager.getPressedMoveKeys();
       for (let i = 0; i < pressedMoves.length; i++) {
@@ -421,8 +471,11 @@ export class Game {
         this.loadedLevel.terrainHeightFn,
         this.loadedLevel.colliders,
         this.loadedLevel.waterY,
-        this.loadedLevel.maxWadeDepth
+        this.loadedLevel.maxWadeDepth,
+        input.actions.jump.isHeld
       );
+
+      this.updateJetpackFeedback(dt);
 
       // Update camera BEFORE gun convergence raycast so exact center-screen ray matches rendered frame
       this.engine.cameraRig.update(this.hero.pos.x, this.hero.pos.y, this.hero.pos.z, stance, dt);
@@ -434,6 +487,7 @@ export class Game {
         combat: this.combat,
         cameraRig: this.engine.cameraRig,
         combatVfx: this.combatVfx,
+        particles: this.particles,
         audio: this.audio,
         inputManager: this.inputManager,
         input,
@@ -465,7 +519,28 @@ export class Game {
       }
     }
 
-    this.currentHooks?.onUpdate?.(dt, this.elapsed, this.loadedLevel);
+    this.currentHooks?.onUpdate?.(dt, this.elapsed, this.loadedLevel, {
+      hero: this.hero,
+      particles: this.particles,
+      audio: this.audio,
+    });
+    this.loadedLevel.toys?.update(
+      dt,
+      this.hero,
+      this.particles,
+      this.audio,
+      this.loadedLevel.terrainHeightFn,
+      this.loadedLevel.colliders
+    );
+    if (this.hero.isSpeedBoosted) {
+      this.boostTrailTimer += dt;
+      if (this.boostTrailTimer >= 0.07) {
+        this.boostTrailTimer = 0;
+        this.particles.spawnSeverSparks(this.hero.pos.x, this.hero.pos.y + 0.16, this.hero.pos.z, 2);
+      }
+    } else {
+      this.boostTrailTimer = 0;
+    }
     this.audioController.update(
       dt,
       this.elapsed,
@@ -521,6 +596,17 @@ export class Game {
       this.engine.cameraRig.update(this.hero.pos.x, this.hero.pos.y, this.hero.pos.z, stance, dt);
     }
     this.engine.syncAtmosphere(this.hero.pos.x, this.hero.pos.y, this.hero.pos.z, dt);
+    const todLabel = this.engine.getTimeOfDayLabel();
+    if (todLabel !== this.lastTodLabel) {
+      this.lastTodLabel = todLabel;
+      EventBus.emit('TIME_OF_DAY_UPDATE', { hour: this.engine.timeOfDay, label: todLabel });
+    }
+    if (this.loadedLevel.lampMats && this.loadedLevel.lampMats.length > 0) {
+      const lampGlow = 0.25 + this.engine.nightFactor * 2.6;
+      for (let i = 0; i < this.loadedLevel.lampMats.length; i++) {
+        this.loadedLevel.lampMats[i].emissiveIntensity = lampGlow;
+      }
+    }
     if (this.awaitingDiveComplete && this.engine.cameraRig.isDiveComplete()) {
       this.awaitingDiveComplete = false;
       EventBus.emit('GAMEPLAY_STARTED');
@@ -528,9 +614,70 @@ export class Game {
     }
   }
 
+  private syncColliderDebug(): void {
+    if (this.colliderDebugGroup) {
+      this.colliderDebugGroup.removeFromParent();
+      AssetDisposal.disposeGroup(this.colliderDebugGroup);
+      this.colliderDebugGroup = null;
+    }
+    if (!this.colliderDebugEnabled || !this.loadedLevel) return;
+    this.colliderDebugGroup = createColliderDebugGroup(
+      this.loadedLevel.colliders ?? [],
+      this.loadedLevel.toys
+    );
+    this.engine.levelGroup.add(this.colliderDebugGroup);
+  }
+
+  private updateJetpackFeedback(dt: number): void {
+    const active = this.hero.isJetpackThrusting || this.hero.isJetpackBoosted;
+    const speedXZ = Math.hypot(this.hero.vel.x, this.hero.vel.z);
+    const intensity = this.hero.isJetpackBoosted ? 1 : Math.min(1, speedXZ / 8.0);
+    this.audio.setJetpackThrust(active, intensity);
+
+    if (active) {
+      this.jetpackVfxTimer += dt;
+      const interval = this.hero.isJetpackBoosted ? 0.028 : 0.042;
+      if (this.jetpackVfxTimer >= interval) {
+        this.jetpackVfxTimer = 0;
+        if (this.hero.getJetpackNozzleWorldPositions(this.nozzleLeftPos, this.nozzleRightPos)) {
+          this.particles.spawnJetpackExhaust(
+            this.nozzleLeftPos.x,
+            this.nozzleLeftPos.y,
+            this.nozzleLeftPos.z,
+            this.hero.isJetpackBoosted
+          );
+          this.particles.spawnJetpackExhaust(
+            this.nozzleRightPos.x,
+            this.nozzleRightPos.y,
+            this.nozzleRightPos.z,
+            this.hero.isJetpackBoosted
+          );
+        }
+      }
+    } else {
+      this.jetpackVfxTimer = 0;
+    }
+
+    if (
+      Math.abs(this.hero.jetpackFuel - this.lastJetpackFuel) > 0.01 ||
+      active !== this.lastJetpackActive
+    ) {
+      this.lastJetpackFuel = this.hero.jetpackFuel;
+      this.lastJetpackActive = active;
+      EventBus.emit('JETPACK_UPDATE', {
+        fuel: this.hero.jetpackFuel,
+        active,
+      });
+    }
+  }
+
   public dispose(): void {
+    if (import.meta.env.DEV) {
+      detachDevBridge();
+    }
     window.removeEventListener('pointerdown', this.handleAudioGesture);
     window.removeEventListener('keydown', this.handleAudioGesture);
+    window.removeEventListener('keydown', this.handleDebugKey);
     for (const unsub of this.eventUnsubs) unsub();
     this.eventUnsubs.length = 0;
     this.audio.stopAmbientBed();

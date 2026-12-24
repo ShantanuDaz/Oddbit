@@ -12,11 +12,13 @@ export const SUNLIT_MEADOW_BIOME: LevelBiome = {
 
 /** Bright, optimistic coastal techno-utopia palette for Solterra (Beacon Bay). */
 export const SOLTERRA_BIOME: LevelBiome = {
-  skyColor: 0x5fb4eb,
-  fogColor: 0xd2ecfa,
-  fogDensity: 0.0095,
-  sunColor: 0xffe6bd,
-  hemiSky: 0xbfe4ff,
-  hemiGround: 0x3b4d5f,
+  skyColor: 0x3da1ee,
+  fogColor: 0xd8f1fa,
+  fogDensity: 0.004,
+  fogNear: 125,
+  fogFar: 290,
+  sunColor: 0xffebd0,
+  hemiSky: 0xaedfff,
+  hemiGround: 0x6f7f64,
   grassColor: 0x4ca66d,
 };

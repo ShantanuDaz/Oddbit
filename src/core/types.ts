@@ -138,6 +138,8 @@ export interface LevelBiome {
   skyColor: number;
   fogColor: number;
   fogDensity: number;
+  fogNear?: number;
+  fogFar?: number;
   sunColor: number;
   hemiSky: number;
   hemiGround: number;
@@ -162,4 +164,6 @@ export interface LevelDefinition {
   landmarks?: MapLandmarkDef[];
   distantScenery?: DistantSceneryDef[];
   weather?: 'sunlit' | 'mist' | 'windy' | 'corrupted';
+  /** When true, the planet map is 100% revealed with zero fog-of-war (e.g. hero's home planet). */
+  fullyExplored?: boolean;
 }

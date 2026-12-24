@@ -7,6 +7,7 @@ import type { NPC } from '../../entities/NPC';
 import type { Wildlife } from '../../entities/Wildlife';
 import { GeometryCache } from '../../graphics/GeometryCache';
 import { MaterialLibrary } from '../../graphics/MaterialLibrary';
+import type { InteractiveToysSystem } from './InteractiveToys';
 
 export interface CollectibleRuntime {
   id: string;
@@ -44,7 +45,7 @@ export interface ExitPortalRuntime {
 
 export interface LoadedLevel {
   platforms: PlatformRuntime[];
-  platformMeshes: THREE.Group[];
+  platformMeshes: THREE.Object3D[];
   walkableZones: WalkableZone[];
   targets: CombatTarget[];
   wildlife: Wildlife[];
@@ -63,11 +64,37 @@ export interface LoadedLevel {
   colliders?: SolidCollider[];
   waterY?: number;
   maxWadeDepth?: number;
+  toys?: InteractiveToysSystem;
+  restPoint?: {
+    x: number;
+    y: number;
+    z: number;
+    label: string;
+    toast: string;
+  };
+  interactPoints?: Array<{
+    x: number;
+    y: number;
+    z: number;
+    radius?: number;
+    label: string;
+    onInteract: (audio: import('../../audio/SoundSynth').SoundSynth) => void;
+  }>;
+  lampMats?: import('three').MeshStandardMaterial[];
 }
 
 export interface LevelHooks {
   onEnter?: (level: LoadedLevel) => void;
-  onUpdate?: (dt: number, elapsed: number, level: LoadedLevel) => void;
+  onUpdate?: (
+    dt: number,
+    elapsed: number,
+    level: LoadedLevel,
+    extras?: {
+      hero: import('../../entities/Hero').Hero;
+      particles: import('../../graphics/ParticleSystem').ParticleSystem;
+      audio: import('../../audio/SoundSynth').SoundSynth;
+    }
+  ) => void;
   onComplete?: (level: LoadedLevel) => void;
 }
 

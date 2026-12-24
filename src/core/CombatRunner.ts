@@ -8,6 +8,7 @@ import { CONTROLLER_CONFIG } from '../controls/ControllerConfig';
 import type { InputController, InputState } from '../controls/InputController';
 import type { Hero } from '../entities/Hero';
 import type { LoadedLevel } from '../game/world/LoreTablet';
+import type { ParticleSystem } from '../graphics/ParticleSystem';
 import { EventBus } from './EventBus';
 import { distSqXZ } from './Physics';
 
@@ -16,6 +17,7 @@ export interface CombatStepContext {
   combat: CombatController;
   cameraRig: CameraRig;
   combatVfx: CombatVFXPool;
+  particles: ParticleSystem;
   audio: SoundSynth;
   inputManager: InputController;
   input: InputState;
@@ -75,6 +77,7 @@ export class CombatRunner {
       combat,
       cameraRig,
       combatVfx,
+      particles,
       audio,
       inputManager,
       input,
@@ -102,6 +105,16 @@ export class CombatRunner {
         cameraRig,
         level.targets,
         level.platformMeshes
+      );
+
+      // Allow Space Gun shots to launch interactive physics balls!
+      level.toys?.tryHitBallWithRay(
+        shot.muzzlePos,
+        shot.direction,
+        shot.hitDistance + 1.0,
+        19.5,
+        particles,
+        audio
       );
 
       // Build heat; blend beam halo accent toward warm plasma orange as heat climbs
@@ -145,7 +158,6 @@ export class CombatRunner {
             );
             if (killed) {
               audio.playBotCalmed();
-              EventBus.emit('ENTITY_SEVERED', { id: targetBot.id, kind: 'bot' });
             }
           } else if (didHitSurface) {
             this.combatFeedback.onGunSurfaceMiss(
@@ -195,6 +207,19 @@ export class CombatRunner {
       const hitRad = CONTROLLER_CONFIG.combat.swordHitRadius + reachBonus;
       const hitRadSq = hitRad * hitRad;
 
+      // Allow Energy Sword swings to bat interactive physics balls!
+      level.toys?.tryHitBallWithSword(
+        hitX,
+        hero.pos.y + 0.9,
+        hitZ,
+        hitRad,
+        fwdX,
+        fwdZ,
+        swing.comboStep === 2 ? 22.0 : 16.5,
+        particles,
+        audio
+      );
+
       let maxHitStop = 0;
       for (const target of level.targets) {
         if (!target.calmed && distSqXZ(hitX, hitZ, target.x, target.z) < hitRadSq) {
@@ -211,7 +236,6 @@ export class CombatRunner {
           if (stop > maxHitStop) maxHitStop = stop;
           if (killed) {
             audio.playBotCalmed();
-            EventBus.emit('ENTITY_SEVERED', { id: target.id, kind: 'bot' });
           }
           // Synergy reward: landing sword hits rapidly cools the blaster!
           if (this.gunHeat > 0) {

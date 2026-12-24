@@ -79,33 +79,53 @@ export function createCafePod(accentColor = SOL.orange): THREE.Group {
   return g;
 }
 
-/** 10. Glowing cyan Mag-Boost Lane Strip. */
+/** 10. Sleek low-profile glowing cyan Mag-Boost Lane Strip with 0.35m grounding skirt. */
 export function createMagBoostStrip(width = 2.6, length = 12): THREE.Group {
   const g = new THREE.Group();
-  const base = new THREE.Mesh(new RoundedBoxGeometry(width, 0.08, length, 1, 0.03), makeMat(SOL.slate, 0.5, 0.25));
-  base.position.y = 0.04;
+  const skirt = new THREE.Mesh(
+    new THREE.BoxGeometry(width + 0.08, 0.35, length + 0.08),
+    makeMat(SOL.slate, 0.6, 0.18)
+  );
+  skirt.position.y = -0.175;
+  skirt.receiveShadow = true;
+  g.add(skirt);
+
+  const base = new THREE.Mesh(
+    new RoundedBoxGeometry(width, 0.05, length, 1, 0.02),
+    makeMat(SOL.slate, 0.45, 0.28)
+  );
+  base.position.y = 0.025;
   base.receiveShadow = true;
   g.add(base);
 
-  const glow = new THREE.Mesh(new THREE.BoxGeometry(width * 0.76, 0.04, length * 0.94), makeGlowMat(SOL.cyan, 1.05, 0.9));
-  glow.position.y = 0.08;
+  const glow = new THREE.Mesh(
+    new THREE.BoxGeometry(width * 0.78, 0.028, length * 0.94),
+    makeGlowMat(SOL.cyan, 1.05, 0.9)
+  );
+  glow.position.y = 0.058;
   g.add(glow);
 
   return g;
 }
 
-/** 11. Circular brass-and-glass Zero-G Jump Pad. */
+/** 11. Circular brass-and-glass Zero-G Jump Pad with 0.35m grounding skirt. */
 export function createJumpPad(): THREE.Group {
   const g = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 1.85, 0.28, 16), makeMat(SOL.gold, 0.3, 0.72));
-  base.position.y = 0.14;
+  const skirt = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.85, 1.98, 0.35, 16),
+    makeMat(SOL.slate, 0.6, 0.2)
+  );
+  skirt.position.y = -0.175;
+  skirt.receiveShadow = true;
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(1.65, 1.85, 0.24, 16), makeMat(SOL.gold, 0.3, 0.72));
+  base.position.y = 0.12;
   base.receiveShadow = true;
-  const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.1, 16), makeGlowMat(SOL.cyan, 1.15, 0.88));
-  pad.position.y = 0.29;
-  const halo = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.07, 6, 24), makeGlowMat(0x88f5ff, 0.95, 0.75));
+  const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.3, 0.08, 16), makeGlowMat(SOL.cyan, 1.15, 0.88));
+  pad.position.y = 0.26;
+  const halo = new THREE.Mesh(new THREE.TorusGeometry(1.42, 0.06, 6, 24), makeGlowMat(0x88f5ff, 0.95, 0.75));
   halo.rotation.x = Math.PI / 2;
-  halo.position.y = 0.65;
-  g.add(base, pad, halo);
+  halo.position.y = 0.62;
+  g.add(skirt, base, pad, halo);
   return g;
 }
 

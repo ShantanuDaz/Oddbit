@@ -14,36 +14,43 @@
 .tablet-modal {
   max-width: 460px;
   width: 100%;
-  background: rgba(15, 23, 42, 0.95);
-  border: 1px solid rgba(94, 242, 255, 0.45);
-  border-radius: 18px;
-  padding: 22px;
-  box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+  background: rgba(15, 29, 51, 0.94);
+  border: 2.5px solid rgba(255, 249, 236, 0.28);
+  border-radius: 24px;
+  padding: 24px;
+  box-shadow: 0 22px 54px rgba(4, 12, 26, 0.5);
 }
 
 .tablet-modal h2 {
-  font-size: 16px;
-  color: #5ef2ff;
+  font-size: 17px;
+  font-weight: 800;
+  color: #7ee8dc;
   margin-bottom: 12px;
 }
 
 .tablet-modal p {
   font-size: 14px;
   line-height: 1.55;
-  color: #e2e8f0;
+  color: #f8fafc;
   margin-bottom: 10px;
 }
 
 .tablet-close {
-  margin-top: 10px;
+  margin-top: 12px;
   width: 100%;
-  padding: 9px;
-  border-radius: 10px;
-  border: none;
-  background: #2dd4bf;
-  color: #082f49;
-  font-weight: 700;
+  padding: 11px;
+  border-radius: 999px;
+  border: 2px solid #fff6c9;
+  background: linear-gradient(180deg, #ffe36e 0%, #ffb732 100%);
+  color: #241700;
+  font-weight: 800;
   cursor: pointer;
+  box-shadow: 0 4px 0 #c97f10;
+  transition: transform 0.14s ease;
+}
+
+.tablet-close:hover {
+  transform: translateY(-1px);
 }
 
 .setup-card {

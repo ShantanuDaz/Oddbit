@@ -80,5 +80,40 @@ export class AudioController {
     } else {
       this.synth.setStreamProximity(0);
     }
+
+    // 4. Coastal ocean surf wash on planets with a water plane (zero allocations)
+    if (level.waterY !== undefined && level.terrainHeightFn) {
+      const hFn = level.terrainHeightFn;
+      const wY = level.waterY;
+      const hx = hero.pos.x;
+      const hz = hero.pos.z;
+      const minElevDiff = hero.pos.y - wY;
+      let surfProx = 0;
+
+      if (minElevDiff < 4.5) {
+        const elevFactor = Math.max(0, 1 - Math.max(0, minElevDiff) / 4.5);
+        // Sample 4 cardinal offsets at 10m and 22m to detect nearby shoreline/open water
+        const nearWet =
+          hFn(hx + 10, hz) <= wY + 0.3 ||
+          hFn(hx - 10, hz) <= wY + 0.3 ||
+          hFn(hx, hz + 10) <= wY + 0.3 ||
+          hFn(hx, hz - 10) <= wY + 0.3;
+        const farWet =
+          hFn(hx + 24, hz) <= wY + 0.3 ||
+          hFn(hx - 24, hz) <= wY + 0.3 ||
+          hFn(hx, hz + 24) <= wY + 0.3 ||
+          hFn(hx, hz - 24) <= wY + 0.3;
+        const onPierOrShore = minElevDiff < 1.6 && hFn(hx, hz) >= wY - 0.1;
+
+        if (nearWet || (onPierOrShore && farWet)) {
+          surfProx = Math.max(0.55, elevFactor);
+        } else if (farWet) {
+          surfProx = elevFactor * 0.45;
+        }
+      }
+      this.synth.setOceanProximity(surfProx);
+    } else {
+      this.synth.setOceanProximity(0);
+    }
   }
 }

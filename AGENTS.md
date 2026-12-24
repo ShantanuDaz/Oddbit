@@ -32,6 +32,7 @@ Every 3D visual asset used in the game **MUST** follow this strict workflow:
    - When performance requires instancing (`THREE.InstancedMesh`), batch **the exact prototype geometry/materials produced by the Asset Library builder** (e.g. via `buildInstancedFromPrototype`), never custom simplified approximations or hand-copied dimensions/colors.
 3. **One source of truth.** Changing an asset in the library must automatically update every place it appears in the game.
 4. **No dead or mismatched variants.** When an asset is replaced or standardized, delete all obsolete/duplicate builder code immediately.
+5. **Static `.glb` assets (Sculta).** When adding Sculta-generated static `.glb` props or landmarks, follow [`ASSETS_CONTRACT.md`](ASSETS_CONTRACT.md) and load them exclusively via `src/graphics/ModelLoader.ts` (`loadGlbModel`, `groundObjectToY`, `collectMeshTargets`). Store runtime models in `public/models/<planet>/<asset-name>.glb` and register them in `src/catalog/AssetRegistry.ts` with `glbUrl` for `?catalog=1` previewing.
 
 ## Trees & Foliage (Specific Check)
 

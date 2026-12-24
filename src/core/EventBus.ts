@@ -1,5 +1,4 @@
 export type GameEventMap = {
-  ENTITY_SEVERED: { id: string; kind: 'bot' | 'wildlife' };
   KEY_UNLOCKED: { levelId: string };
   SHARD_COLLECTED: { id: string; collected: number; total: number };
   TABLET_OPEN: { id: string; title: string; lines: string[] };
@@ -19,29 +18,9 @@ export type GameEventMap = {
   LEVEL_COMPLETE: { levelId: string; levelName: string };
   INTERACT_PROMPT: { label: string | null };
   CAPTION_SHOW: { text: string; durationMs?: number };
-  TUTORIAL_PROMPT: { label: string | null };
+  TOAST_SHOW: { text: string; durationMs?: number };
   PLAYER_INPUT_LOCKED: { locked: boolean };
   GAME_PAUSED: { paused: boolean };
-  STORY_BANNER_SHOW: {
-    active: boolean;
-    text?: string;
-    step?: number;
-    total?: number;
-  };
-  STORY_BANNER_ADVANCE: undefined;
-  STORY_BANNER_SKIP: undefined;
-  TUTORIAL_TASK_UPDATE: {
-    active: boolean;
-    taskIndex: number;
-    totalTasks: number;
-    title: string;
-    subtitle: string;
-    keys: Array<{ id: string; label: string; done: boolean }>;
-    readyCount: number;
-    partySize: number;
-  };
-  TUTORIAL_KEY_PRESSED: { keyId: string; stepIndex?: number };
-  TUTORIAL_COMPLETE: undefined;
   INPUT_ACTION: { action: 'W' | 'A' | 'S' | 'D' | 'JUMP' | 'DASH' | 'SEVER' };
   INPUT_DEVICE_CHANGED: {
     device: 'keyboard_mouse' | 'touch' | 'gamepad';
@@ -56,8 +35,6 @@ export type GameEventMap = {
     levelSubtitle: string;
     shardsTotal: number;
   };
-  CINEMATIC_BEAT: { actIndex: number; title: string };
-  CINEMATIC_COMPLETE: undefined;
   CAMERA_MODE_TOGGLE: undefined;
   CAMERA_MODE_CHANGED: { mode: 'third_person' | 'first_person' };
   STANCE_CHANGED: { stance: 'EXPLORE_MELEE' | 'RANGED_AIM' | 'FIRST_PERSON' };
@@ -66,6 +43,9 @@ export type GameEventMap = {
   GUN_HEAT_UPDATE: { heat: number; overheated: boolean };
   WEAPON_SET: { weapon: 'gun' | 'sword' };
   WEAPON_CHANGED: { weapon: 'gun' | 'sword' };
+  JETPACK_UPDATE: { fuel: number; active: boolean };
+  TIME_OF_DAY_CYCLE: undefined;
+  TIME_OF_DAY_UPDATE: { hour: number; label: string };
 };
 
 type Listener<T> = (payload: T) => void;

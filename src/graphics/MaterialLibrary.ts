@@ -642,6 +642,10 @@ export const MaterialLibrary = {
     waterTimeUniform.value = elapsed;
   },
 
+  getWaterTimeUniform(): { value: number } {
+    return waterTimeUniform;
+  },
+
   getAetherWaterMaterial(): THREE.MeshStandardMaterial {
     const key = 'std:aether-water';
     const cached = materialCache.get(key);

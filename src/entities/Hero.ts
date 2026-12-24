@@ -50,6 +50,9 @@ export class Hero {
   private dodgeDirX = 0;
   private dodgeDirZ = 1;
   private invulnTimer = 0;
+  private boostTimer = 0;
+  private boostDuration = 0;
+  private boostPeakMultiplier = 1;
   private squashY = 1;
   private groundY = 0;
   private lastSafePos: Vec3 = { x: 0, y: 0, z: 0 };
@@ -73,6 +76,21 @@ export class Hero {
   private gunBlend = 0; // 0 = holstered, 1 = raised
   private swordBlend = 1; // 0 = slung/dissolved, 1 = drawn
   private isAimingGun = false;
+
+  // Jetpack state (12s flight fuel, fast recharge when grounded)
+  public jetpackFuel = 1.0;
+  public isJetpackThrusting = false;
+  public isJetpackBoosted = false;
+  private jetpackLeftFlame: THREE.Group | null = null;
+  private jetpackRightFlame: THREE.Group | null = null;
+  private jetpackLeftNozzle: THREE.Object3D | null = null;
+  private jetpackRightNozzle: THREE.Object3D | null = null;
+  private jetpackFlameScale = 0;
+  private jetpackNozzleMat: THREE.MeshStandardMaterial | null = null;
+  private jetpackOuterFlameMat: THREE.MeshBasicMaterial | null = null;
+  private jetpackJumpGrace = 0;
+  private prevYaw = 0;
+  private flightRoll = 0;
 
   constructor(config?: HeroConfig) {
     const defaultCfg: HeroConfig = config ?? {
@@ -99,6 +117,7 @@ export class Hero {
     this.rig.shadowDisc.visible = false;
     this.visual.add(this.rig.root);
     this.attachWeapons();
+    this.attachJetpack();
 
     const seen = new Set<THREE.Material>();
     this.flashMaterials = [];
@@ -187,6 +206,91 @@ export class Hero {
     this.swordMesh.scale.setScalar(Math.max(0.001, this.swordBlend));
   }
 
+  private attachJetpack(): void {
+    const pack = new THREE.Group();
+    pack.position.set(0, 0.21, -0.2);
+
+    const hullMat = new THREE.MeshStandardMaterial({ color: 0xe6e8ec, roughness: 0.38, metalness: 0.25 });
+    const trimMat = new THREE.MeshStandardMaterial({ color: 0x26323f, roughness: 0.42, metalness: 0.6 });
+    const nozzleMat = new THREE.MeshStandardMaterial({
+      color: 0x2ee6d6,
+      emissive: 0x2ee6d6,
+      emissiveIntensity: 0.85,
+      roughness: 0.2,
+    });
+    this.jetpackNozzleMat = nozzleMat;
+
+    const core = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.1), hullMat);
+    pack.add(core);
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.05, 0.11), trimMat);
+    band.position.y = 0.04;
+    pack.add(band);
+
+    const podGeo = new THREE.CylinderGeometry(0.055, 0.068, 0.28, 10);
+    const nozzleGeo = new THREE.CylinderGeometry(0.052, 0.042, 0.06, 10);
+    // Layered flame cones anchored at y = 0 (nozzle tip) extending downward along -Y
+    const outerFlameGeo = new THREE.ConeGeometry(0.062, 0.44, 10);
+    outerFlameGeo.rotateX(Math.PI);
+    outerFlameGeo.translate(0, -0.22, 0);
+    const outerFlameMat = new THREE.MeshBasicMaterial({
+      color: 0xff9d2e,
+      transparent: true,
+      opacity: 0.9,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+    this.jetpackOuterFlameMat = outerFlameMat;
+
+    const innerFlameGeo = new THREE.ConeGeometry(0.032, 0.28, 8);
+    innerFlameGeo.rotateX(Math.PI);
+    innerFlameGeo.translate(0, -0.14, 0);
+    const innerFlameMat = new THREE.MeshBasicMaterial({
+      color: 0xe6ffff,
+      transparent: true,
+      opacity: 0.96,
+      blending: THREE.AdditiveBlending,
+      depthWrite: false,
+    });
+
+    for (const side of [-1, 1]) {
+      const x = side * 0.125;
+      const pod = new THREE.Mesh(podGeo, trimMat);
+      pod.position.set(x, -0.01, -0.02);
+      pack.add(pod);
+
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), hullMat);
+      cap.position.set(x, 0.13, -0.02);
+      pack.add(cap);
+
+      const nozzle = new THREE.Mesh(nozzleGeo, nozzleMat);
+      nozzle.position.set(x, -0.17, -0.02);
+      pack.add(nozzle);
+
+      const nozzleTip = new THREE.Object3D();
+      nozzleTip.position.set(x, -0.2, -0.02);
+      pack.add(nozzleTip);
+
+      const flameGroup = new THREE.Group();
+      flameGroup.position.set(x, -0.2, -0.02);
+      const outerCone = new THREE.Mesh(outerFlameGeo, outerFlameMat);
+      const innerCone = new THREE.Mesh(innerFlameGeo, innerFlameMat);
+      flameGroup.add(outerCone, innerCone);
+      flameGroup.scale.setScalar(0.001);
+      flameGroup.visible = false;
+      pack.add(flameGroup);
+
+      if (side < 0) {
+        this.jetpackLeftFlame = flameGroup;
+        this.jetpackLeftNozzle = nozzleTip;
+      } else {
+        this.jetpackRightFlame = flameGroup;
+        this.jetpackRightNozzle = nozzleTip;
+      }
+    }
+
+    this.rig.torso.add(pack);
+  }
+
   public setActiveWeapon(weapon: 'gun' | 'sword'): void {
     this.activeWeapon = weapon;
   }
@@ -216,10 +320,42 @@ export class Hero {
     this.vel.z = vz;
   }
 
+  public launchUpward(vy: number, horizontalBoostX = 0, horizontalBoostZ = 0): void {
+    this.vel.y = Math.max(this.vel.y, vy);
+    this.vel.x += horizontalBoostX;
+    this.vel.z += horizontalBoostZ;
+    this.grounded = false;
+    this.coyoteTimer = 0;
+    this.squashY = 1.24;
+  }
+
+  public applySpeedBoost(multiplier: number, durationSec: number): void {
+    const safeMult = Math.max(1, multiplier);
+    const safeDur = Math.max(0.1, durationSec);
+    this.boostPeakMultiplier = Math.max(
+      this.boostTimer > 0 ? this.boostPeakMultiplier : 1,
+      safeMult
+    );
+    this.boostDuration = Math.max(this.boostDuration, safeDur);
+    this.boostTimer = Math.max(this.boostTimer, safeDur);
+  }
+
+  public get isSpeedBoosted(): boolean {
+    return this.boostTimer > 0;
+  }
+
   public getGunMuzzleWorldPos(out: THREE.Vector3): boolean {
     if (!this.gunMuzzle) return false;
     this.group.updateMatrixWorld(true);
     this.gunMuzzle.getWorldPosition(out);
+    return true;
+  }
+
+  public getJetpackNozzleWorldPositions(leftOut: THREE.Vector3, rightOut: THREE.Vector3): boolean {
+    if (!this.jetpackLeftNozzle || !this.jetpackRightNozzle) return false;
+    this.group.updateMatrixWorld(true);
+    this.jetpackLeftNozzle.getWorldPosition(leftOut);
+    this.jetpackRightNozzle.getWorldPosition(rightOut);
     return true;
   }
 
@@ -250,9 +386,32 @@ export class Hero {
     this.vel.x = 0;
     this.vel.y = 0;
     this.vel.z = 0;
+    this.boostTimer = 0;
+    this.boostDuration = 0;
+    this.boostPeakMultiplier = 1;
     this.hp = this.maxHp;
     this.grounded = true;
     this.groundY = pos.y;
+    this.syncTransforms(0);
+  }
+
+  public teleportTo(x: number, y: number, z: number, yaw?: number): void {
+    this.pos.x = x;
+    this.pos.y = y;
+    this.pos.z = z;
+    this.vel.x = 0;
+    this.vel.y = 0;
+    this.vel.z = 0;
+    if (typeof yaw === 'number') {
+      this.yaw = yaw;
+      this.prevYaw = yaw;
+    }
+    this.grounded = true;
+    this.groundY = y;
+    this.lastSafePos = { x, y, z };
+    this.dodgeTimer = 0;
+    this.isJetpackThrusting = false;
+    this.isJetpackBoosted = false;
     this.syncTransforms(0);
   }
 
@@ -270,12 +429,16 @@ export class Hero {
     terrainHeightFn?: (x: number, z: number) => number,
     colliders: readonly SolidCollider[] = [],
     waterY?: number,
-    maxWadeDepth = 0.28
+    maxWadeDepth = 0.28,
+    jumpHeld = false
   ): void {
     const cfg = CONTROLLER_CONFIG.locomotion;
 
     if (this.dodgeCooldown > 0) this.dodgeCooldown -= dt;
     if (this.invulnTimer > 0) this.invulnTimer -= dt;
+    if (this.boostTimer > 0) {
+      this.boostTimer = Math.max(0, this.boostTimer - dt);
+    }
 
     if (this.grounded) {
       this.coyoteTimer = cfg.coyoteSeconds;
@@ -305,11 +468,17 @@ export class Hero {
       this.vel.x = this.dodgeDirX * cfg.dodgeSpeed;
       this.vel.z = this.dodgeDirZ * cfg.dodgeSpeed;
     } else {
+      const boostFadeWindow = Math.min(0.45, Math.max(0.1, this.boostDuration * 0.35));
+      const boostFactor =
+        this.boostTimer > 0
+          ? 1 + (this.boostPeakMultiplier - 1) * Math.min(1, this.boostTimer / boostFadeWindow)
+          : 1;
+      const targetSpeed = locomotion.speed * boostFactor;
       const hasMove = Math.hypot(locomotion.moveX, locomotion.moveZ) > 0.04;
       const rate = hasMove ? locomotion.accel : locomotion.decel;
       const blend = 1 - Math.exp(-rate * dt);
-      this.vel.x += (locomotion.moveX * locomotion.speed - this.vel.x) * blend;
-      this.vel.z += (locomotion.moveZ * locomotion.speed - this.vel.z) * blend;
+      this.vel.x += (locomotion.moveX * targetSpeed - this.vel.x) * blend;
+      this.vel.z += (locomotion.moveZ * targetSpeed - this.vel.z) * blend;
       if (!hasMove && Math.hypot(this.vel.x, this.vel.z) < 0.03) {
         this.vel.x = 0;
         this.vel.z = 0;
@@ -320,9 +489,39 @@ export class Hero {
       this.vel.y = cfg.jumpVelocity;
       this.grounded = false;
       this.coyoteTimer = 0;
+      this.jetpackJumpGrace = 0.16;
       this.squashY = 1.16;
       onConsumeJump();
       onJump();
+    }
+
+    // Flyable Jetpack: hold Space/Jump while airborne (after initial jump grace) to fly!
+    if (this.jetpackJumpGrace > 0) this.jetpackJumpGrace -= dt;
+    const canThrust =
+      !this.grounded && jumpHeld && this.jetpackJumpGrace <= 0 && this.jetpackFuel > 0.015;
+    if (canThrust) {
+      this.isJetpackThrusting = true;
+      this.jetpackFuel = Math.max(0, this.jetpackFuel - dt / 12.0);
+      // Upward thrust counters gravity and smoothly climbs up to 9.5 m/s
+      this.vel.y = Math.min(9.5, this.vel.y + (Math.abs(cfg.gravity) + 14.5) * dt);
+      // Gentle forward glide surge while thrusting
+      if (Math.hypot(locomotion.moveX, locomotion.moveZ) > 0.1) {
+        this.vel.x += locomotion.moveX * 7.5 * dt;
+        this.vel.z += locomotion.moveZ * 7.5 * dt;
+      }
+    } else {
+      this.isJetpackThrusting = false;
+      if (this.grounded) {
+        const speedXZ = Math.hypot(this.vel.x, this.vel.z);
+        const refillRate = speedXZ < 0.35 ? 1.2 : 0.75;
+        this.jetpackFuel = Math.min(1, this.jetpackFuel + refillRate * dt);
+      }
+    }
+
+    // Midair Shift dash acts as a crisp jet-boost surge (keeps you aloft briefly)
+    this.isJetpackBoosted = !this.grounded && this.dodgeTimer > 0;
+    if (this.isJetpackBoosted && this.vel.y < 1.2) {
+      this.vel.y = 1.2;
     }
 
     this.vel.y += cfg.gravity * dt;
@@ -355,8 +554,8 @@ export class Hero {
       const groundH = terrainHeightFn(this.pos.x, this.pos.z);
       this.groundY = groundH;
       if (this.vel.y <= 0 && this.pos.y <= groundH + 0.08) {
-        if (!this.grounded && this.vel.y < -6) {
-          this.squashY = 0.84;
+        if (!this.grounded && this.vel.y < -3.8) {
+          this.squashY = this.vel.y < -7 ? 0.78 : 0.86;
           this.justLanded = true;
         }
         this.pos.y = groundH;
@@ -472,6 +671,13 @@ export class Hero {
     const invSquash = 1 / Math.sqrt(Math.max(0.5, this.squashY));
     this.visual.scale.set(invSquash, this.squashY, invSquash);
 
+    // Smooth flight roll banking from yaw turn rate
+    let yawDelta = this.yaw - this.prevYaw;
+    while (yawDelta > Math.PI) yawDelta -= Math.PI * 2;
+    while (yawDelta < -Math.PI) yawDelta += Math.PI * 2;
+    this.prevYaw = this.yaw;
+    const turnRate = dt > 0.0001 ? yawDelta / dt : 0;
+
     const speedXZ = Math.hypot(this.vel.x, this.vel.z);
     if (this.grounded && speedXZ > 0.4) {
       this.walkCycle += dt * speedXZ * 2.2;
@@ -495,6 +701,29 @@ export class Hero {
         seg.position.x += (wave - seg.position.x) * Math.min(1, 12 * dt);
         seg.position.y += (0.04 * i - seg.position.y) * Math.min(1, 10 * dt);
       }
+    } else if (!this.grounded && (this.isJetpackThrusting || this.isJetpackBoosted)) {
+      // Dynamic superhero / jetpack hover pose
+      const poseBlend = 1 - Math.exp(-10 * dt);
+      const hoverBob = Math.sin(this.idleTime * 6.5) * 0.025;
+      // Legs tucked slightly back at staggered angles
+      this.rig.leftLegPivot.rotation.x += (0.42 + hoverBob * 2.2 - this.rig.leftLegPivot.rotation.x) * poseBlend;
+      this.rig.rightLegPivot.rotation.x += (0.18 - hoverBob * 1.8 - this.rig.rightLegPivot.rotation.x) * poseBlend;
+      // Arms swept slightly back/out for balance (gun aiming overrides right arm below)
+      if (!this.isAimingGun && this.activeWeapon !== 'gun') {
+        this.rig.leftArmPivot.rotation.x += (0.38 - this.rig.leftArmPivot.rotation.x) * poseBlend;
+        this.rig.leftArmPivot.rotation.z += (0.34 - this.rig.leftArmPivot.rotation.z) * poseBlend;
+        this.rig.rightArmPivot.rotation.x += (0.34 - this.rig.rightArmPivot.rotation.x) * poseBlend;
+        this.rig.rightArmPivot.rotation.z += (-0.34 - this.rig.rightArmPivot.rotation.z) * poseBlend;
+      }
+      this.rig.bodyPivot.position.y += (0.39 + hoverBob - this.rig.bodyPivot.position.y) * poseBlend;
+      this.rig.headPivot.rotation.x += (-0.18 - this.rig.headPivot.rotation.x) * poseBlend;
+      // Scarf billows fast behind the hero in flight
+      for (let i = 0; i < this.rig.scarfSegments.length; i++) {
+        const seg = this.rig.scarfSegments[i];
+        const wave = Math.sin(this.idleTime * 18 - i * 0.9) * 0.075;
+        seg.position.x += (wave - seg.position.x) * Math.min(1, 16 * dt);
+        seg.position.y += (0.06 * i + 0.03 - seg.position.y) * Math.min(1, 12 * dt);
+      }
     } else {
       const relax = Math.min(1, 10 * dt);
       const idleBob = Math.sin(this.idleTime * 2.4) * 0.012;
@@ -502,6 +731,8 @@ export class Hero {
       this.rig.rightLegPivot.rotation.x *= 1 - relax;
       this.rig.leftArmPivot.rotation.x *= 1 - relax;
       this.rig.rightArmPivot.rotation.x *= 1 - relax;
+      this.rig.leftArmPivot.rotation.z *= 1 - relax;
+      this.rig.rightArmPivot.rotation.z *= 1 - relax;
       this.rig.bodyPivot.position.y += (0.36 + idleBob - this.rig.bodyPivot.position.y) * relax;
       this.rig.headPivot.rotation.x += (idleBob * 1.5 - this.rig.headPivot.rotation.x) * relax;
       for (let i = 0; i < this.rig.scarfSegments.length; i++) {
@@ -618,20 +849,31 @@ export class Hero {
         } else {
           this.rig.leftArmPivot.rotation.z = 0;
         }
-      } else {
+      } else if (!(this.isJetpackThrusting || this.isJetpackBoosted) || this.grounded) {
         this.rig.rightArmPivot.rotation.z = 0;
         this.rig.rightArmPivot.position.z = 0;
         this.rig.leftArmPivot.rotation.z = 0;
       }
     }
 
-    // BodyPivot leans 10° (0.175 rad) into velocity or spins on dodge
-    if (this.dodgeTimer > 0) {
+    // BodyPivot forward pitch tilt & roll banking (exponential damping)
+    const damp = 1 - Math.exp(-10 * dt);
+    if (this.dodgeTimer > 0 && this.grounded) {
       this.rig.bodyPivot.rotation.x += 18 * dt;
+      this.flightRoll += (0 - this.flightRoll) * damp;
+    } else if (!this.grounded && (this.isJetpackThrusting || this.isJetpackBoosted)) {
+      // Forward pitch 18°–26° (0.31–0.45 rad) scaled by horizontal speed; subtle hover pitch straight up
+      const forwardRatio = Math.min(1, speedXZ / 7.0);
+      const targetPitch = this.isJetpackBoosted ? 0.46 : 0.08 + forwardRatio * 0.34;
+      const targetRoll = THREE.MathUtils.clamp(-turnRate * 0.085, -0.245, 0.245);
+      this.rig.bodyPivot.rotation.x += (targetPitch - this.rig.bodyPivot.rotation.x) * damp;
+      this.flightRoll += (targetRoll - this.flightRoll) * damp;
     } else {
-      const targetLean = this.grounded ? Math.min(0.175, speedXZ * 0.024) : 0;
-      this.rig.bodyPivot.rotation.x += (targetLean - this.rig.bodyPivot.rotation.x) * (1 - Math.exp(-12 * dt));
+      const targetLean = this.grounded ? Math.min(0.175, speedXZ * 0.024) : 0.06;
+      this.rig.bodyPivot.rotation.x += (targetLean - this.rig.bodyPivot.rotation.x) * damp;
+      this.flightRoll += (0 - this.flightRoll) * damp;
     }
+    this.rig.bodyPivot.rotation.z = this.flightRoll;
 
     this.visual.visible = true;
     this.rig.headPivot.visible = !this.firstPersonHidden;
@@ -657,5 +899,34 @@ export class Hero {
     this.shadow.position.set(this.pos.x, this.groundY + 0.03, this.pos.z);
     this.shadow.scale.setScalar(shadowScale);
     this.shadow.visible = heightAboveGround < 7;
+
+    // Update sculpted twin-layered Jetpack thruster flames & glowing nozzles
+    if (this.jetpackLeftFlame && this.jetpackRightFlame && this.jetpackNozzleMat) {
+      const active = this.isJetpackThrusting || this.isJetpackBoosted;
+      const targetScale = active ? (this.isJetpackBoosted ? 1.55 : 1.0) : 0;
+      const scaleRate = active ? 22 : 16;
+      this.jetpackFlameScale += (targetScale - this.jetpackFlameScale) * (1 - Math.exp(-scaleRate * dt));
+
+      const showFlame = this.jetpackFlameScale > 0.03;
+      this.jetpackLeftFlame.visible = showFlame;
+      this.jetpackRightFlame.visible = showFlame;
+
+      if (showFlame) {
+        const flickerL = 0.86 + Math.abs(Math.sin(this.idleTime * 48)) * 0.48;
+        const flickerR = 0.84 + Math.abs(Math.sin(this.idleTime * 53 + 1.4)) * 0.5;
+        const widthPulse = 0.92 + Math.sin(this.idleTime * 36) * 0.12;
+        const s = this.jetpackFlameScale;
+        this.jetpackLeftFlame.scale.set(widthPulse * Math.min(1.25, s), s * flickerL, widthPulse * Math.min(1.25, s));
+        this.jetpackRightFlame.scale.set(widthPulse * Math.min(1.25, s), s * flickerR, widthPulse * Math.min(1.25, s));
+        if (this.jetpackOuterFlameMat) {
+          this.jetpackOuterFlameMat.color.setHex(this.isJetpackBoosted ? 0xffd25a : 0xff9429);
+        }
+        this.jetpackNozzleMat.emissive.setHex(this.isJetpackBoosted ? 0xffe07a : 0xffa838);
+        this.jetpackNozzleMat.emissiveIntensity = this.isJetpackBoosted ? 3.2 : 2.4;
+      } else {
+        this.jetpackNozzleMat.emissive.setHex(this.jetpackFuel > 0.25 ? 0x2ee6d6 : 0xff5a4e);
+        this.jetpackNozzleMat.emissiveIntensity = 0.75;
+      }
+    }
   }
 }

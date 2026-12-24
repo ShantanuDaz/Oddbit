@@ -5,21 +5,33 @@ import { NPC } from '../../../entities/NPC';
 import { Wildlife } from '../../../entities/Wildlife';
 import { getAssetById } from '../../../catalog/AssetRegistry';
 import type { SolidCollider } from '../../../core/Physics';
+import {
+  addBoxColliderFromObject,
+  alignObjectToTerrain,
+  collectMeshTargets,
+  groundObjectToY,
+  loadGlbModel,
+} from '../../../graphics/ModelLoader';
 import { buildInstancedFromPrototype, type InstanceTransform } from '../../../world/FoliageScatter';
 import { VillageBuilder } from '../../../world/VillageBuilder';
 import { createLoreTablet, type LoadedLevel } from '../../world/LoreTablet';
+import { InteractiveToysSystem } from '../../world/InteractiveToys';
 import { buildPlanetTerrainMesh } from '../../world/PlanetTerrain';
 import type { LevelDefinition } from '../../../core/types';
 import {
   BEACON_BAY_WATER_Y,
   getSolterraHeight,
+  PIER_BOUNDS,
+  PIER_DECK_Y,
   SOLTERRA_PLAY_RADIUS,
   SOLTERRA_POIS,
   solterraTerrainSpec,
 } from './planet.terrain';
+import { buildSolterraCity, PLAYER_HOME_DOOR } from './city.builder';
+import { FunHouseSystem } from './funhouse.builder';
+import { RobotHuntingSystem } from './hunting.system';
 import {
   createArcologyBuilding,
-  createCafePod,
   createDockCrane,
   createGoalPost,
   createGoldenBadge,
@@ -35,7 +47,6 @@ import {
   createSouvenirPedestal,
   createStarMapOrrery,
   createThrusterCrate,
-  createWelcomeArch,
   type RelicKind,
 } from './assets';
 
@@ -56,40 +67,77 @@ export interface SolterraLiveRefs {
   observatoryRing?: THREE.Group;
   holoBall?: THREE.Group;
   jumpPads: THREE.Vector3[];
+  lampMats: THREE.MeshStandardMaterial[];
+  homeBeaconMat?: THREE.MeshStandardMaterial;
+  funHouse?: FunHouseSystem;
+  hunting?: RobotHuntingSystem;
 }
 
 export const solterraLiveRefs: SolterraLiveRefs = {
   jumpPads: [],
+  lampMats: [],
 };
 
-/** Harbor Gull coastal palette (white, crisp blue-grey, warm gold). */
 const HARBOR_GULL_PALETTE = [0xf4f6f8, 0xdbe6ef, 0x2de6e2, 0xf2c144];
 
-/** Builds the wooden & cyan-lit seaside Bot-Dock pier extending over Beacon Bay water. */
+/** Flush white-ceramic paved district plaza with brushed-gold trim ring and 0.35m skirt. */
+function addDistrictPlaza(
+  parent: THREE.Group,
+  x: number,
+  y: number,
+  z: number,
+  radius: number,
+  surfaceHex = 0xf2f2ec,
+  trimHex = 0xd9b86c
+): void {
+  const slab = new THREE.Mesh(
+    new THREE.CylinderGeometry(radius, radius + 0.35, 0.38, 40),
+    new THREE.MeshStandardMaterial({ color: surfaceHex, roughness: 0.72, metalness: 0.05 })
+  );
+  slab.position.set(x, y - 0.17, z);
+  slab.receiveShadow = true;
+  parent.add(slab);
+
+  const trim = new THREE.Mesh(
+    new THREE.TorusGeometry(radius - 0.15, 0.12, 6, 48),
+    new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.38, metalness: 0.55 })
+  );
+  trim.rotation.x = Math.PI * 0.5;
+  trim.position.set(x, y + 0.025, z);
+  trim.receiveShadow = true;
+  parent.add(trim);
+}
+
+/** Builds the elevated wooden & cyan-lit Bot-Dock pier extending East over Beacon Bay water. */
 function buildBotDockPier(): THREE.Group {
   const g = new THREE.Group();
-  const deckMat = new THREE.MeshStandardMaterial({ color: 0xa47a56, roughness: 0.8, metalness: 0.04 });
+  const lenX = PIER_BOUNDS.maxX - PIER_BOUNDS.minX;
+  const centerX = (PIER_BOUNDS.minX + PIER_BOUNDS.maxX) * 0.5;
+  const deckW = PIER_BOUNDS.halfWidthZ * 2;
+  const cz = PIER_BOUNDS.centerZ;
+
+  const deckMat = new THREE.MeshStandardMaterial({ color: 0xa87d56, roughness: 0.78, metalness: 0.04 });
   const trimMat = new THREE.MeshStandardMaterial({
     color: 0x2de6e2,
     emissive: 0x2de6e2,
     emissiveIntensity: 0.9,
     roughness: 0.25,
   });
-  const deck = new THREE.Mesh(new RoundedBoxGeometry(10.5, 0.45, 26, 1, 0.06), deckMat);
-  deck.position.set(0, 0.0, 44);
+  const pileMat = new THREE.MeshStandardMaterial({ color: 0x5c4a3c, roughness: 0.9 });
+
+  const deck = new THREE.Mesh(new RoundedBoxGeometry(lenX, 0.5, deckW, 1, 0.06), deckMat);
+  deck.position.set(centerX, PIER_DECK_Y - 0.25, cz);
   deck.receiveShadow = true;
+  deck.castShadow = true;
   g.add(deck);
 
-  for (const sx of [-5.1, 5.1]) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 25.4), trimMat);
-    strip.position.set(sx, 0.26, 44);
+  for (const sz of [cz - PIER_BOUNDS.halfWidthZ + 0.25, cz + PIER_BOUNDS.halfWidthZ - 0.25]) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(lenX - 0.6, 0.12, 0.2), trimMat);
+    strip.position.set(centerX, PIER_DECK_Y + 0.06, sz);
     g.add(strip);
-    for (const pz of [34, 42, 50, 56]) {
-      const pile = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.32, 0.36, 3.2, 8),
-        new THREE.MeshStandardMaterial({ color: 0x5c4a3c, roughness: 0.9 })
-      );
-      pile.position.set(sx * 0.9, -1.35, pz);
+    for (let px = PIER_BOUNDS.minX + 6; px <= PIER_BOUNDS.maxX - 3; px += 10) {
+      const pile = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, 5.0, 8), pileMat);
+      pile.position.set(px, PIER_DECK_Y - 2.6, sz * 1.0 + (sz < cz ? 0.4 : -0.4));
       g.add(pile);
     }
   }
@@ -97,7 +145,7 @@ function buildBotDockPier(): THREE.Group {
 }
 
 /**
- * Builds Solterra — Beacon Bay (`240×240` continuous coastal techno-utopia).
+ * Builds Solterra — Beacon Bay (`460×460` sunlit coastal techno-utopia).
  */
 export function buildSolterraPlanet(def: LevelDefinition, parent: THREE.Group): LoadedLevel {
   solterraLiveRefs.jumpPads = [];
@@ -108,48 +156,51 @@ export function buildSolterraPlanet(def: LevelDefinition, parent: THREE.Group): 
   if (water) parent.add(water);
 
   // Overhead shimmering silver-gold Orbital Ring
-  parent.add(createOrbitalRing());
+  const orbitalRing = createOrbitalRing();
+  orbitalRing.scale.setScalar(1.85);
+  parent.add(orbitalRing);
 
   const windUniform = { value: 0 };
   const heroPosUniform = { value: new THREE.Vector3() };
   const colliders: SolidCollider[] = [];
+  const solidTargets: THREE.Object3D[] = [];
+  const toys = new InteractiveToysSystem({
+    waterY: BEACON_BAY_WATER_Y,
+    maxPlayRadius: SOLTERRA_PLAY_RADIUS,
+  });
 
-  // 2. Instanced park groves & golden Solar-Bonsais (canonical Asset Library trees & bushes!)
+  // 2. Instanced sunny rounded oak groves & coastal boulders (no dark conifers)
   const rand = seededRand(2084);
   const treeBuckets: Array<{ id: string; state?: string; list: InstanceTransform[] }> = [
     { id: 'tree_oak_broad', state: 'Meadow Sage', list: [] },
     { id: 'tree_oak_tall', state: 'Golden-Amber', list: [] },
     { id: 'tree_oak_twin', state: 'Teal', list: [] },
-    { id: 'tree_pine_classic', list: [] },
-    { id: 'tree_pine_spire', list: [] },
   ];
   const bushPositions: InstanceTransform[] = [];
   const boulderPositions: InstanceTransform[] = [];
 
-  for (let i = 0; i < 420; i++) {
+  for (let i = 0; i < 680; i++) {
     const a = rand() * Math.PI * 2;
-    const dist = 18 + Math.pow(rand(), 0.78) * (SOLTERRA_PLAY_RADIUS - 20);
+    const dist = 26 + Math.pow(rand(), 0.72) * (SOLTERRA_PLAY_RADIUS - 30);
     const x = Math.cos(a) * dist;
     const z = Math.sin(a) * dist;
     const y = getSolterraHeight(x, z);
 
     if (solterraTerrainSpec.isClearForScatter && !solterraTerrainSpec.isClearForScatter(x, z, y)) continue;
-    if (y > 14) continue;
+    if (y > 18) continue;
 
     const roll = rand();
-    if (roll < 0.45) {
+    if (roll < 0.48) {
       const idx = Math.floor(rand() * treeBuckets.length);
-      const scale = 0.95 + rand() * 0.65;
+      const scale = 1.0 + rand() * 0.75;
       treeBuckets[idx].list.push({ x, y, z, scale, ry: rand() * Math.PI * 2 });
-      // Solid tree trunk collider
-      colliders.push({ kind: 'cylinder', x, z, radius: 0.42 * scale, minY: y, maxY: y + 4.5 });
-    } else if (roll < 0.78) {
-      bushPositions.push({ x, y, z, scale: 0.85 + rand() * 0.65, ry: rand() * Math.PI * 2 });
+      colliders.push({ kind: 'cylinder', x, z, radius: 0.42 * scale, minY: y - 2.0, maxY: y + 4.8 });
+    } else if (roll < 0.8) {
+      bushPositions.push({ x, y, z, scale: 0.9 + rand() * 0.75, ry: rand() * Math.PI * 2 });
     } else {
-      const scale = 0.7 + rand() * 1.1;
+      const scale = 0.75 + rand() * 1.25;
       boulderPositions.push({ x, y, z, scale, ry: rand() * Math.PI * 2 });
-      // Solid boulder collider
-      colliders.push({ kind: 'cylinder', x, z, radius: 0.78 * scale, minY: y, maxY: y + 1.2 * scale });
+      colliders.push({ kind: 'cylinder', x, z, radius: 0.78 * scale, minY: y - 2.0, maxY: y + 1.3 * scale });
     }
   }
 
@@ -175,243 +226,377 @@ export function buildSolterraPlanet(def: LevelDefinition, parent: THREE.Group): 
     }
   }
 
-  // 3. Background Futuristic Arcology Skyline ringing the coastal cliffs
+  // 2b. Dense low-poly CC0 City, Market Street, Parked Vehicles & Player Home
+  const cityResult = buildSolterraCity(parent, colliders, solidTargets);
+  solterraLiveRefs.lampMats = cityResult.lampMats;
+  solterraLiveRefs.homeBeaconMat = cityResult.homeBeaconMat;
+
+  // 2c. Fun House Arcade (Shooting Gallery + Hoop Ball Toss) & Robot Hunting Preserve
+  const funHouse = new FunHouseSystem(parent, colliders, solidTargets, toys);
+  const hunting = new RobotHuntingSystem(parent, colliders);
+  solterraLiveRefs.funHouse = funHouse;
+  solterraLiveRefs.hunting = hunting;
+
+  // 3. Distant Futuristic Arcology Skyline ringing the northern coastal cliffs
   const skylineSpots: Array<[number, number, number, number]> = [
-    [-58, -56, 22, 6.2],
-    [-38, -68, 28, 7.0],
-    [-10, -74, 24, 5.8],
-    [16, -72, 20, 5.4],
-    [68, -52, 26, 6.6],
-    [76, -18, 19, 5.2],
-    [-68, -22, 18, 5.0],
+    [-128, -118, 34, 9.2],
+    [-86, -148, 42, 10.5],
+    [-42, -162, 32, 8.6],
+    [42, -162, 36, 9.0],
+    [92, -146, 40, 10.2],
+    [138, -108, 30, 8.4],
+    [152, -48, 26, 7.6],
+    [-148, -56, 28, 8.0],
   ];
   for (const [tx, tz, th, tr] of skylineSpots) {
     const tower = createArcologyBuilding(th, tr);
-    const ty = getSolterraHeight(tx, tz) - 1.2;
+    const ty = getSolterraHeight(tx, tz) - 1.5;
     tower.position.set(tx, ty, tz);
     parent.add(tower);
-    colliders.push({ kind: 'cylinder', x: tx, z: tz, radius: tr * 0.98, minY: ty, maxY: ty + th });
+    collectMeshTargets(tower, solidTargets);
+    colliders.push({ kind: 'cylinder', x: tx, z: tz, radius: tr * 0.98, minY: ty - 2.0, maxY: ty + th });
   }
 
-  // 4. Launchpad Zero (Spaceship, Welcome Arch, Star-Map Orrery, Souvenir Pedestals)
+  // 4. South Waterfront — Launchpad Zero (Spaceship, Welcome Arch GLB, Star-Map Orrery, Souvenir Pedestals)
   const lp = SOLTERRA_POIS.launchpad;
   const lpY = getSolterraHeight(lp.x, lp.z);
+  addDistrictPlaza(parent, lp.x, lpY, lp.z, 17.5, 0xeeece4);
   const pad = VillageBuilder.createLandingPad();
-  pad.position.set(lp.x, lpY, lp.z);
+  pad.position.set(lp.x, lpY + 0.02, lp.z);
   parent.add(pad);
 
   const ship = VillageBuilder.createSpaceship();
-  ship.position.set(lp.x, lpY, lp.z);
-  ship.rotation.y = 0.85;
+  ship.position.set(lp.x, lpY + 0.02, lp.z);
+  ship.rotation.y = 0.35;
   parent.add(ship);
-  colliders.push({ kind: 'cylinder', x: lp.x, z: lp.z, radius: 3.1, minY: lpY, maxY: lpY + 6.5 });
+  collectMeshTargets(ship, solidTargets);
+  colliders.push({ kind: 'cylinder', x: lp.x, z: lp.z, radius: 3.1, minY: lpY - 2.0, maxY: lpY + 6.5 });
 
-  const welcomeArch = createWelcomeArch();
-  const archX = lp.x + 8.5;
-  const archZ = lp.z - 2.2;
+  const archAnchor = new THREE.Group();
+  const archX = lp.x + 4.8;
+  const archZ = lp.z - 12.2;
   const archY = getSolterraHeight(archX, archZ);
-  const archRot = Math.PI * 0.42;
-  welcomeArch.position.set(archX, archY, archZ);
-  welcomeArch.rotation.y = archRot;
-  parent.add(welcomeArch);
-  // Only the two arch feet are solid so players can walk smoothly through the center!
-  for (const sx of [-4.8, 4.8]) {
-    const fx = archX + Math.cos(-archRot) * sx;
-    const fz = archZ + Math.sin(-archRot) * sx;
-    colliders.push({ kind: 'cylinder', x: fx, z: fz, radius: 0.95, minY: archY, maxY: archY + 5.0 });
-  }
+  const archRot = -0.32;
+  archAnchor.position.set(archX, archY, archZ);
+  archAnchor.rotation.y = archRot;
+  parent.add(archAnchor);
+  loadGlbModel('/models/solterra/welcome-arch.glb')
+    .then((model) => {
+      if (!archAnchor.parent) return;
+      archAnchor.add(model);
+      groundObjectToY(model, archY);
+      collectMeshTargets(model, solidTargets);
+      // Measure actual arch width in unrotated space and collide ONLY the left & right pylons
+      const savedQ = archAnchor.quaternion.clone();
+      archAnchor.quaternion.identity();
+      archAnchor.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(model);
+      archAnchor.quaternion.copy(savedQ);
+      archAnchor.updateMatrixWorld(true);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      const pylonHalfW = Math.max(0.65, Math.min(1.35, size.x * 0.1));
+      const pylonHalfD = Math.max(0.65, size.z * 0.5 + 0.08);
+      const pylonOffset = Math.max(2.2, size.x * 0.5 - pylonHalfW);
+      const cos = Math.cos(archRot);
+      const sin = Math.sin(archRot);
+      for (const sx of [-pylonOffset, pylonOffset]) {
+        colliders.push({
+          kind: 'box',
+          x: archX + sx * cos,
+          z: archZ + sx * sin,
+          halfW: pylonHalfW,
+          halfD: pylonHalfD,
+          rotY: archRot,
+          minY: box.min.y - 2.0,
+          maxY: box.max.y + 0.5,
+        });
+      }
+    })
+    .catch((err) => console.error('[Solterra] Failed to load welcome-arch.glb:', err));
 
   const { group: orrery, spinGroup: orrerySpin } = createStarMapOrrery();
-  const orrX = lp.x + 5.2;
-  const orrZ = lp.z + 5.2;
+  const orrX = lp.x + 11.5;
+  const orrZ = lp.z + 3.0;
   const orrY = getSolterraHeight(orrX, orrZ);
   orrery.position.set(orrX, orrY, orrZ);
   parent.add(orrery);
-  colliders.push({ kind: 'cylinder', x: orrX, z: orrZ, radius: 1.75, minY: orrY, maxY: orrY + 4.0 });
+  collectMeshTargets(orrery, solidTargets);
+  colliders.push({ kind: 'cylinder', x: orrX, z: orrZ, radius: 1.75, minY: orrY - 2.0, maxY: orrY + 4.0 });
   solterraLiveRefs.orrerySpin = orrerySpin;
 
-  // Row of empty Souvenir Display Pedestals (ready for future planet trophies!)
   for (let i = 0; i < 4; i++) {
     const ped = createSouvenirPedestal();
-    const px = lp.x - 4 + i * 2.2;
-    const pz = lp.z + 9.5;
+    const px = lp.x - 10 + i * 2.4;
+    const pz = lp.z + 9.2;
     const py = getSolterraHeight(px, pz);
     ped.position.set(px, py, pz);
     parent.add(ped);
-    colliders.push({ kind: 'cylinder', x: px, z: pz, radius: 0.65, minY: py, maxY: py + 1.4 });
+    collectMeshTargets(ped, solidTargets);
+    colliders.push({ kind: 'cylinder', x: px, z: pz, radius: 0.65, minY: py - 2.0, maxY: py + 1.4 });
   }
 
-  // 5. Horizon Promenade (Central Plaza — Holo Earth Globe, Café Pods, Mag-Boost Lanes, Holo-Ball & Goals)
+  // 5. Center — Horizon Promenade (Holo Earth Globe, Café Pod GLBs, Mag-Boost Lanes, Holo-Ball & Goals)
+  const promY = getSolterraHeight(0, 0);
+  addDistrictPlaza(parent, 0, promY, 0, 21.5, 0xf2f2ec);
   const { group: globeGroup, globe: holoGlobe } = createHoloEarthGlobe();
-  globeGroup.position.set(0, 0, -2);
+  globeGroup.position.set(0, promY, -3);
   parent.add(globeGroup);
-  colliders.push({ kind: 'cylinder', x: 0, z: -2, radius: 3.45, minY: 0, maxY: 6.0 });
+  collectMeshTargets(globeGroup, solidTargets);
+  colliders.push({ kind: 'cylinder', x: 0, z: -3, radius: 3.45, minY: promY - 2.0, maxY: promY + 6.0 });
   solterraLiveRefs.holoGlobe = holoGlobe;
 
-  const cafeSpots: Array<[number, number, number, number]> = [
-    [-11.5, 9.5, 2.35, 0xf07c3e],
-    [11.5, 9.5, -2.35, 0x1ba8b8],
-    [12.5, -7.5, -1.0, 0xf2c144],
+  const cafeSpots: Array<[number, number, number]> = [
+    [-16.5, 11.5, 2.35],
+    [16.5, 11.5, -2.35],
+    [17.5, -10.5, -1.0],
   ];
-  for (const [cx, cz, ry, accent] of cafeSpots) {
-    const pod = createCafePod(accent);
+  for (const [cx, cz, ry] of cafeSpots) {
+    const cafeAnchor = new THREE.Group();
     const cy = getSolterraHeight(cx, cz);
-    pod.position.set(cx, cy, cz);
-    pod.rotation.y = ry;
-    parent.add(pod);
-    colliders.push({ kind: 'box', x: cx, z: cz, halfW: 2.05, halfD: 1.55, rotY: ry, minY: cy, maxY: cy + 3.0 });
+    cafeAnchor.position.set(cx, cy, cz);
+    cafeAnchor.rotation.y = ry;
+    parent.add(cafeAnchor);
+    loadGlbModel('/models/solterra/cafe-pod.glb')
+      .then((model) => {
+        if (!cafeAnchor.parent) return;
+        cafeAnchor.add(model);
+        groundObjectToY(model, cy);
+        collectMeshTargets(model, solidTargets);
+        addBoxColliderFromObject(cafeAnchor, ry, colliders, 0.08);
+      })
+      .catch((err) => console.error('[Solterra] Failed to load cafe-pod.glb:', err));
   }
 
-  // Giant bouncy Holo-Ball + 2 glowing Goals
-  const holoBall = createHoloBall(1.2);
-  holoBall.position.set(0, 0, 7.5);
+  const holoBall = createHoloBall(1.25);
+  holoBall.position.set(0, promY, 8.5);
   parent.add(holoBall);
   solterraLiveRefs.holoBall = holoBall;
+  toys.addBall({
+    mesh: holoBall,
+    spinMesh: holoBall.children[0],
+    radius: 1.25,
+    pos: new THREE.Vector3(0, promY, 8.5),
+    vel: new THREE.Vector3(),
+    spawnPos: new THREE.Vector3(0, promY, 8.5),
+    respawnTimer: 0,
+    bounceCooldown: 0,
+    kickCooldown: 0,
+  });
 
   const goalL = createGoalPost();
-  goalL.position.set(-12.0, 0, 2.0);
+  goalL.position.set(-14.0, promY, 2.5);
   goalL.rotation.y = Math.PI * 0.5;
   const goalR = createGoalPost();
-  goalR.position.set(12.0, 0, 2.0);
+  goalR.position.set(14.0, promY, 2.5);
   goalR.rotation.y = -Math.PI * 0.5;
   parent.add(goalL, goalR);
-
-  // Glowing cyan Mag-Boost Lanes radiating from Promenade
-  const strips: Array<[number, number, number]> = [
-    [-16, 4, -Math.PI * 0.42],
-    [16, 4, Math.PI * 0.42],
-    [0, 18, 0],
-    [14, -16, -Math.PI * 0.25],
-  ];
-  for (const [sx, sz, ry] of strips) {
-    const strip = createMagBoostStrip(2.5, 11.5);
-    strip.position.set(sx, getSolterraHeight(sx, sz), sz);
-    strip.rotation.y = ry;
-    parent.add(strip);
+  for (const [gx, gz, gRot] of [
+    [-14.0, 2.5, Math.PI * 0.5],
+    [14.0, 2.5, -Math.PI * 0.5],
+  ] as const) {
+    toys.addGoal({
+      position: new THREE.Vector3(gx, promY, gz),
+      rotY: gRot,
+      halfWidth: 2.35,
+      height: 2.8,
+      halfDepth: 1.15,
+    });
+    // Left & right goal posts collide solidly; center opening stays open for Hero & Holo-Ball
+    const cos = Math.cos(gRot);
+    const sin = Math.sin(gRot);
+    for (const sx of [-2.4, 2.4]) {
+      colliders.push({
+        kind: 'cylinder',
+        x: gx + sx * cos,
+        z: gz + sx * sin,
+        radius: 0.24,
+        minY: promY - 2.0,
+        maxY: promY + 3.0,
+      });
+    }
   }
 
-  // 6. Gear-Yard & Holo-Arena (Northwest sunken courtyard)
+  const strips: Array<[number, number, number]> = [
+    [-8, 22, -0.34],
+    [46, 26, 0],
+    [0, -34, 0],
+    [-34, -24, Math.PI * 0.3],
+    [34, -22, -Math.PI * 0.32],
+  ];
+  for (const [sx, sz, ry] of strips) {
+    const sy = getSolterraHeight(sx, sz);
+    const strip = createMagBoostStrip(2.8, 12.5);
+    alignObjectToTerrain(strip, sx, sz, ry, getSolterraHeight, 0.02);
+    parent.add(strip);
+    toys.addMagBoost({
+      position: new THREE.Vector3(sx, sy, sz),
+      halfW: 1.4,
+      halfD: 6.25,
+      rotY: ry,
+      boostMultiplier: 1.85,
+      duration: 1.6,
+      mesh: strip,
+      cooldown: 0,
+    });
+  }
+
+  // 6. Northeast — Gear-Yard & Holo-Arena
   const gy = SOLTERRA_POIS.gearYard;
   const gyY = getSolterraHeight(gy.x, gy.z);
-  const arenaRing = createHoloRing(5.6, 0x2de6e2);
+  const arenaRing = createHoloRing(6.8, 0x2de6e2);
   arenaRing.position.set(gy.x, gyY, gy.z);
   arenaRing.rotation.y = 0.6;
   parent.add(arenaRing);
 
-  // Crisp white geometric cover blocks around the arena
   const coverMat = new THREE.MeshStandardMaterial({ color: 0xf4f5f0, roughness: 0.48, metalness: 0.08 });
-  const coverGeo = new RoundedBoxGeometry(2.8, 1.35, 1.0, 1, 0.12);
+  const coverGeo = new RoundedBoxGeometry(3.2, 1.4, 1.05, 1, 0.12);
   for (let i = 0; i < 4; i++) {
     const a = (i / 4) * Math.PI * 2 + 0.4;
-    const bx = gy.x + Math.cos(a) * 7.8;
-    const bz = gy.z + Math.sin(a) * 7.8;
+    const bx = gy.x + Math.cos(a) * 9.5;
+    const bz = gy.z + Math.sin(a) * 9.5;
     const brot = -a + Math.PI * 0.5;
     const block = new THREE.Mesh(coverGeo, coverMat);
-    block.position.set(bx, gyY + 0.675, bz);
+    block.position.set(bx, gyY + 0.7, bz);
     block.rotation.y = brot;
     block.castShadow = block.receiveShadow = true;
     parent.add(block);
-    colliders.push({ kind: 'box', x: bx, z: bz, halfW: 1.4, halfD: 0.52, rotY: brot, minY: gyY, maxY: gyY + 1.35 });
+    solidTargets.push(block);
+    colliders.push({ kind: 'box', x: bx, z: bz, halfW: 1.6, halfD: 0.54, rotY: brot, minY: gyY - 2.0, maxY: gyY + 1.4 });
   }
 
-  // 7. Old-Earth Relic Garden (East terrace — Golden Solar-Bonsais, Gazebo + Vintage Red Bicycle, 4 Museum Pedestals)
+  // 7. Northwest — Old-Earth Relic Garden plateau
   const rg = SOLTERRA_POIS.relicGarden;
   const rgY = getSolterraHeight(rg.x, rg.z);
+  addDistrictPlaza(parent, rg.x, rgY, rg.z, 16.5, 0xefeee6);
   const { group: gazebo, turntable: bikeTurntable } = createRelicGazebo();
   gazebo.position.set(rg.x, rgY, rg.z);
   parent.add(gazebo);
-  // Central velvet turntable is solid; outer perimeter stays open to walk around!
-  colliders.push({ kind: 'cylinder', x: rg.x, z: rg.z, radius: 1.85, minY: rgY, maxY: rgY + 2.5 });
+  collectMeshTargets(gazebo, solidTargets);
+  colliders.push({ kind: 'cylinder', x: rg.x, z: rg.z, radius: 1.85, minY: rgY - 2.0, maxY: rgY + 2.5 });
   for (let i = 0; i < 6; i++) {
     const a = (i / 6) * Math.PI * 2;
     colliders.push({
       kind: 'cylinder',
       x: rg.x + Math.cos(a) * 3.6,
       z: rg.z + Math.sin(a) * 3.6,
-      radius: 0.22,
-      minY: rgY,
+      radius: 0.24,
+      minY: rgY - 2.0,
       maxY: rgY + 4.5,
     });
   }
   solterraLiveRefs.bikeTurntable = bikeTurntable;
 
   const relicLayout: Array<[RelicKind, number, number]> = [
-    ['cone', rg.x - 6.8, rg.z - 5.2],
-    ['keyboard', rg.x + 6.8, rg.z - 5.2],
-    ['duck', rg.x + 6.8, rg.z + 5.2],
-    ['earbuds', rg.x - 6.8, rg.z + 5.2],
+    ['cone', rg.x - 8.2, rg.z - 6.5],
+    ['keyboard', rg.x + 8.2, rg.z - 6.5],
+    ['duck', rg.x + 8.2, rg.z + 6.5],
+    ['earbuds', rg.x - 8.2, rg.z + 6.5],
   ];
   for (const [kind, rx, rz] of relicLayout) {
     const ped = createRelicPedestal(kind);
     const ry = getSolterraHeight(rx, rz);
     ped.position.set(rx, ry, rz);
     parent.add(ped);
-    colliders.push({ kind: 'cylinder', x: rx, z: rz, radius: 0.92, minY: ry, maxY: ry + 2.5 });
+    collectMeshTargets(ped, solidTargets);
+    colliders.push({ kind: 'cylinder', x: rx, z: rz, radius: 0.92, minY: ry - 2.0, maxY: ry + 2.5 });
   }
 
-  // 8. Bot-Dock & Calibration Pier (South Beacon Bay waterfront)
-  parent.add(buildBotDockPier());
-  // Solid side guardrails keeping players safely on the pier deck over deep ocean!
-  colliders.push({ kind: 'box', x: -5.25, z: 44.0, halfW: 0.25, halfD: 13.0, minY: -0.5, maxY: 2.0 });
-  colliders.push({ kind: 'box', x: 5.25, z: 44.0, halfW: 0.25, halfD: 13.0, minY: -0.5, maxY: 2.0 });
-  colliders.push({ kind: 'box', x: 0.0, z: 57.0, halfW: 5.5, halfD: 0.25, minY: -0.5, maxY: 2.0 });
+  // 8. East — Elevated Bot-Dock Pier extending over Beacon Bay water
+  const dockPier = buildBotDockPier();
+  parent.add(dockPier);
+  collectMeshTargets(dockPier, solidTargets);
+  const pzC = PIER_BOUNDS.centerZ;
+  const pHalfLen = (PIER_BOUNDS.maxX - PIER_BOUNDS.minX) * 0.5;
+  const pMidX = (PIER_BOUNDS.minX + PIER_BOUNDS.maxX) * 0.5;
+  colliders.push({ kind: 'box', x: pMidX, z: pzC - PIER_BOUNDS.halfWidthZ + 0.1, halfW: pHalfLen, halfD: 0.25, minY: -2.5, maxY: 2.5 });
+  colliders.push({ kind: 'box', x: pMidX, z: pzC + PIER_BOUNDS.halfWidthZ - 0.1, halfW: pHalfLen, halfD: 0.25, minY: -2.5, maxY: 2.5 });
+  colliders.push({ kind: 'box', x: PIER_BOUNDS.maxX - 0.1, z: pzC, halfW: 0.25, halfD: PIER_BOUNDS.halfWidthZ, minY: -2.5, maxY: 2.5 });
 
   const crane = createDockCrane();
-  crane.position.set(3.2, 0.25, 48.0);
-  crane.rotation.y = -Math.PI * 0.72;
+  crane.position.set(124, PIER_DECK_Y, pzC - 2.6);
+  crane.rotation.y = Math.PI * 0.15;
   parent.add(crane);
-  colliders.push({ kind: 'cylinder', x: 3.2, z: 48.0, radius: 1.8, minY: 0.2, maxY: 8.5 });
+  collectMeshTargets(crane, solidTargets);
+  colliders.push({ kind: 'cylinder', x: 124, z: pzC - 2.6, radius: 1.8, minY: PIER_DECK_Y - 2.0, maxY: PIER_DECK_Y + 8.5 });
 
   const crateSpots: Array<[number, number, number]> = [
-    [-3.6, 36.5, 0xf07c3e],
-    [-3.4, 38.2, 0x1ba8b8],
-    [3.6, 37.5, 0xf2c144],
+    [98, pzC - 3.6, 0xf07c3e],
+    [100, pzC - 3.4, 0x1ba8b8],
+    [102, pzC + 3.6, 0xf2c144],
   ];
   for (const [cx, cz, col] of crateSpots) {
     const crate = createThrusterCrate(col);
-    crate.position.set(cx, 0.22, cz);
+    crate.position.set(cx, PIER_DECK_Y, cz);
     parent.add(crate);
-    colliders.push({ kind: 'box', x: cx, z: cz, halfW: 0.78, halfD: 0.62, minY: 0.2, maxY: 1.4 });
+    collectMeshTargets(crate, solidTargets);
+    colliders.push({ kind: 'box', x: cx, z: cz, halfW: 0.78, halfD: 0.62, minY: PIER_DECK_Y - 2.0, maxY: PIER_DECK_Y + 1.2 });
   }
 
-  // 9. Skyglass Observatory (Northeast cliff summit + Zero-G Jump Pads along climb)
+  // 9. North — Skyglass Observatory cliff plateau + Zero-G Jump Pads along climb
   const obs = SOLTERRA_POIS.observatory;
   const obsY = getSolterraHeight(obs.x, obs.z);
+  addDistrictPlaza(parent, obs.x, obsY, obs.z, 18.0, 0xf3f4ee);
   const { group: obsDome, ringGroup: obsRing } = createObservatoryDome();
   obsDome.position.set(obs.x, obsY, obs.z);
   parent.add(obsDome);
-  colliders.push({ kind: 'cylinder', x: obs.x, z: obs.z, radius: 7.2, minY: obsY, maxY: obsY + 12.0 });
+  collectMeshTargets(obsDome, solidTargets);
+  colliders.push({ kind: 'cylinder', x: obs.x, z: obs.z, radius: 7.2, minY: obsY - 2.0, maxY: obsY + 12.0 });
   solterraLiveRefs.observatoryRing = obsRing;
 
-  const jumpPadCoords: Array<[number, number]> = [
-    [22, -26],
-    [29, -34],
-    [16, -8],
+  const jumpPadSpecs: Array<{ x: number; z: number; launchVy: number; fx?: number; fz?: number; fBoost?: number }> = [
+    { x: 0, z: -48, launchVy: 17.5, fx: 0, fz: -1, fBoost: 6.5 },
+    { x: 0, z: -76, launchVy: 18.5, fx: 0, fz: -1, fBoost: 7.5 },
+    { x: 0, z: -104, launchVy: 19.5, fx: 0, fz: -1, fBoost: 7.0 },
+    { x: 52, z: -32, launchVy: 16.5, fx: 0.7, fz: -0.7, fBoost: 5.5 },
+    { x: -46, z: -12, launchVy: 16.5, fx: -0.75, fz: -0.65, fBoost: 5.5 },
   ];
-  for (const [jx, jz] of jumpPadCoords) {
-    const jy = getSolterraHeight(jx, jz);
+  for (const jp of jumpPadSpecs) {
+    const jy = getSolterraHeight(jp.x, jp.z);
     const padMesh = createJumpPad();
-    padMesh.position.set(jx, jy, jz);
+    alignObjectToTerrain(padMesh, jp.x, jp.z, 0, getSolterraHeight, 0.02);
     parent.add(padMesh);
-    solterraLiveRefs.jumpPads.push(new THREE.Vector3(jx, jy, jz));
+    const padPos = new THREE.Vector3(jp.x, jy, jp.z);
+    solterraLiveRefs.jumpPads.push(padPos);
+    toys.addJumpPad({
+      position: padPos,
+      radius: 1.75,
+      launchVy: jp.launchVy,
+      forwardDir: jp.fx !== undefined && jp.fz !== undefined ? new THREE.Vector3(jp.fx, 0, jp.fz).normalize() : undefined,
+      forwardBoost: jp.fBoost ?? 0,
+      mesh: padMesh,
+      cooldown: 0,
+    });
   }
 
-  // Warm lanterns guiding walkways
+  // Warm lanterns lining key walkways & beach terrace
   const lanternSpots: Array<[number, number]> = [
-    [-10, 2], [-22, 6], [10, 2], [22, 6], [-4, 24], [4, 24], [18, -22], [30, -32],
+    [-12, 18], [-18, 44], [12, 12], [58, 16], [-32, -16], [32, -16], [-8, -56], [8, -56], [-62, 24],
   ];
   for (const [lx, lz] of lanternSpots) {
     const l = VillageBuilder.createLantern();
     const ly = getSolterraHeight(lx, lz);
     l.position.set(lx, ly, lz);
     parent.add(l);
-    colliders.push({ kind: 'cylinder', x: lx, z: lz, radius: 0.28, minY: ly, maxY: ly + 2.6 });
+    colliders.push({ kind: 'cylinder', x: lx, z: lz, radius: 0.28, minY: ly - 2.0, maxY: ly + 2.6 });
   }
 
-  // 10. Entities: NPCs, Wildlife (Robo-Corgis & critters), Birds (Harbor Gulls), Enemies (Holo-Drones & Sweeper-Bots)
+  // Walkable height function elevates the Bot-Dock pier planks cleanly above water!
+  const getWalkableHeight = (x: number, z: number): number => {
+    if (
+      x >= PIER_BOUNDS.minX &&
+      x <= PIER_BOUNDS.maxX &&
+      Math.abs(z - PIER_BOUNDS.centerZ) <= PIER_BOUNDS.halfWidthZ
+    ) {
+      return Math.max(PIER_DECK_Y, getSolterraHeight(x, z));
+    }
+    return getSolterraHeight(x, z);
+  };
+
+  // 10. Entities: NPCs, Wildlife, Harbor Gulls
   const npcs: NPC[] = [];
   for (const npcDef of def.npcs ?? []) {
-    const ny = getSolterraHeight(npcDef.x, npcDef.z);
+    const ny = getWalkableHeight(npcDef.x, npcDef.z);
     const npc = new NPC({ ...npcDef, y: ny });
     parent.add(npc.group, npc.shadow);
     npcs.push(npc);
@@ -420,7 +605,7 @@ export function buildSolterraPlanet(def: LevelDefinition, parent: THREE.Group): 
 
   const wildlife: Wildlife[] = [];
   for (const w of def.wildlife ?? []) {
-    const wy = getSolterraHeight(w.x, w.z);
+    const wy = getWalkableHeight(w.x, w.z);
     if (wy < BEACON_BAY_WATER_Y + 0.35) continue;
     const animal = new Wildlife(w.id, w.kind === 'boar' ? 'fox' : w.kind, w.x, wy, w.z);
     parent.add(animal.group, animal.shadow);
@@ -428,21 +613,21 @@ export function buildSolterraPlanet(def: LevelDefinition, parent: THREE.Group): 
   }
 
   const birds: Bird[] = [];
-  for (let i = 0; i < 18; i++) {
-    const a = (i / 18) * Math.PI * 2;
-    const r = 14 + (i % 5) * 13;
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const r = 22 + (i % 6) * 20;
     const bx = Math.cos(a) * r;
     const bz = Math.sin(a) * r;
-    const by = Math.max(getSolterraHeight(bx, bz), 0);
+    const by = Math.max(getSolterraHeight(bx, bz), 1.0);
     const bird = new Bird(bx, by, bz, HARBOR_GULL_PALETTE[i % HARBOR_GULL_PALETTE.length]);
     parent.add(bird.group, bird.shadow);
     birds.push(bird);
   }
 
-  // 11. Collectible Golden Horizon Badges (using Asset Library `createGoldenBadge`)
+  // 11. Collectible Golden Horizon Badges
   const collectibles = (def.collectibles ?? []).map((c) => {
     const badge = createGoldenBadge();
-    const cy = Math.max(c.y, (c.z > 31 ? 0.25 : getSolterraHeight(c.x, c.z)) + 1.1);
+    const cy = Math.max(c.y, getWalkableHeight(c.x, c.z) + 1.15);
     badge.position.set(c.x, cy, c.z);
     parent.add(badge);
     return { id: c.id, x: c.x, y: cy, z: c.z, collected: false, mesh: badge, baseY: cy };
@@ -451,20 +636,12 @@ export function buildSolterraPlanet(def: LevelDefinition, parent: THREE.Group): 
   // 12. Lore Tablets / Museum Plaques & Zero-Signal Terminal
   const tablets = (def.tablets ?? []).map((t) => {
     const { group, promptBadge } = createLoreTablet();
-    const ty = getSolterraHeight(t.x, t.z);
+    const ty = getWalkableHeight(t.x, t.z);
     group.position.set(t.x, ty, t.z);
     parent.add(group);
-    colliders.push({ kind: 'cylinder', x: t.x, z: t.z, radius: 0.65, minY: ty, maxY: ty + 1.8 });
+    colliders.push({ kind: 'cylinder', x: t.x, z: t.z, radius: 0.65, minY: ty - 2.0, maxY: ty + 1.8 });
     return { ...t, y: ty, mesh: group, promptBadge };
   });
-
-  // Walkable height function blends the Bot-Dock pier deck cleanly over Beacon Bay ocean
-  const getWalkableHeight = (x: number, z: number): number => {
-    if (Math.abs(x) <= 5.4 && z >= 30.8 && z <= 57.2) {
-      return Math.max(0.24, getSolterraHeight(x, z));
-    }
-    return getSolterraHeight(x, z);
-  };
 
   // Hidden dummy exit portal (inter-planet travel happens via Commander Rhea & Launchpad Zero)
   const portalGroup = new THREE.Group();
@@ -475,9 +652,9 @@ export function buildSolterraPlanet(def: LevelDefinition, parent: THREE.Group): 
 
   return {
     platforms: [],
-    platformMeshes: [],
+    platformMeshes: solidTargets,
     walkableZones: [{ kind: 'circle', x: 0, z: 0, radius: SOLTERRA_PLAY_RADIUS }],
-    targets: [],
+    targets: [...funHouse.targets, ...hunting.targets],
     wildlife,
     birds,
     npcs,
@@ -501,5 +678,36 @@ export function buildSolterraPlanet(def: LevelDefinition, parent: THREE.Group): 
     colliders,
     waterY: BEACON_BAY_WATER_Y,
     maxWadeDepth: 0.25,
+    toys,
+    restPoint: {
+      x: PLAYER_HOME_DOOR.x,
+      y: getSolterraHeight(PLAYER_HOME_DOOR.x, PLAYER_HOME_DOOR.z),
+      z: PLAYER_HOME_DOOR.z,
+      label: 'Rest at Home (E)',
+      toast: 'Rested at Home — Full Energy!',
+    },
+    interactPoints: [
+      {
+        x: funHouse.startPedestalPos.x,
+        y: funHouse.startPedestalPos.y,
+        z: funHouse.startPedestalPos.z,
+        radius: 2.8,
+        label: 'Start Shooting Gallery (30s) (E)',
+        onInteract: (audio) => {
+          funHouse.startGallery(audio);
+        },
+      },
+      {
+        x: hunting.rangerBoardPos.x,
+        y: hunting.rangerBoardPos.y,
+        z: hunting.rangerBoardPos.z,
+        radius: 3.0,
+        label: 'Start Hunting Challenge (60s) (E)',
+        onInteract: (audio) => {
+          hunting.interactRangerBoard(audio);
+        },
+      },
+    ],
+    lampMats: cityResult.lampMats,
   };
 }

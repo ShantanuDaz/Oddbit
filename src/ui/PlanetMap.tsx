@@ -45,22 +45,32 @@ export function PlanetMap({
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    // Compute world bounds from platforms
+    const terrainSpec = PLANET_REGISTRY[level.id]?.terrain;
+
+    // Compute world bounds from terrainSpec (preferred) or platforms
     let minX = -10;
     let maxX = 10;
     let minZ = -10;
     let maxZ = 10;
-    for (const p of (level.platforms ?? [])) {
-      minX = Math.min(minX, p.x - p.width * 0.5);
-      maxX = Math.max(maxX, p.x + p.width * 0.5);
-      minZ = Math.min(minZ, p.z - p.depth * 0.5);
-      maxZ = Math.max(maxZ, p.z + p.depth * 0.5);
+    if (terrainSpec) {
+      const r = terrainSpec.playRadius + 10;
+      minX = -r;
+      maxX = r;
+      minZ = -r;
+      maxZ = r;
+    } else {
+      for (const p of (level.platforms ?? [])) {
+        minX = Math.min(minX, p.x - p.width * 0.5);
+        maxX = Math.max(maxX, p.x + p.width * 0.5);
+        minZ = Math.min(minZ, p.z - p.depth * 0.5);
+        maxZ = Math.max(maxZ, p.z + p.depth * 0.5);
+      }
+      const pad = 7;
+      minX -= pad;
+      maxX += pad;
+      minZ -= pad;
+      maxZ += pad;
     }
-    const pad = 7;
-    minX -= pad;
-    maxX += pad;
-    minZ -= pad;
-    maxZ += pad;
 
     const spanX = Math.max(1, maxX - minX);
     const spanZ = Math.max(1, maxZ - minZ);
@@ -95,8 +105,11 @@ export function PlanetMap({
       ctx.stroke();
     }
 
+    const fullyExplored = Boolean(level.fullyExplored);
+
     // Helper: check if a world point is inside an explored cell
     const isExplored = (x: number, z: number): boolean => {
+      if (fullyExplored) return true;
       const cx = Math.round(x / CELL_SIZE);
       const cz = Math.round(z / CELL_SIZE);
       for (let dx = -1; dx <= 1; dx++) {
@@ -107,18 +120,16 @@ export function PlanetMap({
       return false;
     };
 
-    const terrainSpec = PLANET_REGISTRY[level.id]?.terrain;
-
     // Helper: draw the full planet map (continuous terrain or discrete platforms)
     const drawFullTerrain = () => {
       if (terrainSpec) {
         const bound = Math.ceil(terrainSpec.playRadius + 8);
-        const sampleStep = 4;
+        const sampleStep = Math.max(4, Math.round(terrainSpec.playRadius / 32));
         for (let gx = -bound; gx <= bound; gx += sampleStep) {
           for (let gz = -bound; gz <= bound; gz += sampleStep) {
             const y = terrainSpec.getHeight(gx, gz);
             ctx.fillStyle = terrainSpec.getMapColor(gx, gz, y);
-            const s = sampleStep * scale + 0.8;
+            const s = sampleStep * scale + 0.9;
             ctx.fillRect(wx(gx) - s * 0.5, wz(gz) - s * 0.5, s, s);
           }
         }
@@ -157,25 +168,27 @@ export function PlanetMap({
         ctx.stroke();
       }
     }
-    ctx.fillStyle = 'rgba(12, 20, 28, 0.54)';
-    ctx.fillRect(0, 0, w, h);
+    if (!fullyExplored) {
+      ctx.fillStyle = 'rgba(12, 20, 28, 0.54)';
+      ctx.fillRect(0, 0, w, h);
 
-    // 2. Clip to explored cells and paint the BRIGHT, crisp explored terrain on top!
-    ctx.save();
-    ctx.beginPath();
-    for (const key of exploredSet) {
-      const [cxStr, czStr] = key.split(',');
-      const cx = Number(cxStr) * CELL_SIZE;
-      const cz = Number(czStr) * CELL_SIZE;
-      ctx.moveTo(wx(cx) + 14.5 * scale, wz(cz));
-      ctx.arc(wx(cx), wz(cz), 14.5 * scale, 0, Math.PI * 2);
+      // 2. Clip to explored cells and paint the BRIGHT, crisp explored terrain on top!
+      ctx.save();
+      ctx.beginPath();
+      for (const key of exploredSet) {
+        const [cxStr, czStr] = key.split(',');
+        const cx = Number(cxStr) * CELL_SIZE;
+        const cz = Number(czStr) * CELL_SIZE;
+        ctx.moveTo(wx(cx) + 14.5 * scale, wz(cz));
+        ctx.arc(wx(cx), wz(cz), 14.5 * scale, 0, Math.PI * 2);
+      }
+      ctx.clip();
+      drawFullTerrain();
+      ctx.fillStyle = 'rgba(255, 250, 232, 0.08)';
+      ctx.fillRect(0, 0, w, h);
+    } else {
+      ctx.save();
     }
-    ctx.clip();
-
-    drawFullTerrain();
-    // Subtle brightness boost for explored regions so they pop cleanly over the dimmed map
-    ctx.fillStyle = 'rgba(255, 250, 232, 0.08)';
-    ctx.fillRect(0, 0, w, h);
 
     // Detailed wooden bridges
     if (level.bridges) {

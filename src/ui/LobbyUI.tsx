@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Copy, Play, Settings, User, Users, X } from 'lucide-react';
+import { Check, Copy, Play, Settings, User, Users, X } from 'lucide-react';
 import type { HeroConfig } from '../core/types';
 import { PeerManager } from '../network/PeerManager';
 import { useGameStore } from '../state/useGameStore';
@@ -29,6 +29,7 @@ export function LobbyUI({
   const [partyMode, setPartyMode] = useState(false);
 
   const [roomCode, setRoomCode] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [joinCode, setJoinCode] = useState('');
   const [netStatus, setNetStatus] = useState<string | null>(null);
   const [partyCount, setPartyCount] = useState(1);
@@ -152,9 +153,9 @@ export function LobbyUI({
 
       {/* Compact Party Selection Drawer */}
       {drawerOpen && (
-        <div className="lobby-drawer">
+        <div className="lobby-drawer lobby-play-drawer">
           <div className="lobby-drawer-head">
-            <span>Choose Your Path</span>
+            <span>Choose Your Mode</span>
             <button
               type="button"
               className="lobby-close-x"
@@ -169,70 +170,93 @@ export function LobbyUI({
             <button
               type="button"
               className={`lobby-mode-btn ${!partyMode ? 'active' : ''}`}
-              onClick={() => handleStart(false)}
+              onClick={() => {
+                setPartyMode(false);
+                handleStart(false);
+              }}
             >
-              <User size={16} />
-              <div>
+              <span className="lobby-mode-icon solo">
+                <User size={22} strokeWidth={2.4} />
+              </span>
+              <div className="lobby-mode-text">
                 <strong>Play Solo</strong>
-                <span>Explore solo</span>
+                <span>Explore alone</span>
               </div>
             </button>
 
             <button
               type="button"
               className={`lobby-mode-btn ${partyMode ? 'active' : ''}`}
-              onClick={() => setPartyMode(true)}
+              onClick={() => setPartyMode((v) => !v)}
             >
-              <Users size={16} />
-              <div>
-                <strong>Form a Party (2–5)</strong>
-                <span>PeerJS Co-op</span>
+              <span className="lobby-mode-icon group">
+                <Users size={22} strokeWidth={2.4} />
+              </span>
+              <div className="lobby-mode-text">
+                <strong>Play Group</strong>
+                <span>2–5 Co-op</span>
               </div>
             </button>
           </div>
 
           {partyMode && (
             <div className="lobby-party-panel">
-              <div className="lobby-party-row">
-                <button type="button" className="lobby-pill-btn" onClick={() => void handleHostRoom()}>
+              <div className="lobby-party-row lobby-party-host-row">
+                <button
+                  type="button"
+                  className="lobby-party-btn host"
+                  onClick={() => void handleHostRoom()}
+                >
                   Host Room
                 </button>
                 {roomCode && (
                   <button
                     type="button"
                     className="lobby-code-chip"
-                    onClick={() => void navigator.clipboard?.writeText(roomCode)}
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(roomCode);
+                      setCopied(true);
+                      window.setTimeout(() => setCopied(false), 1600);
+                    }}
                     title="Copy Room Code"
                   >
-                    {roomCode}
-                    <Copy size={13} />
+                    <span>{copied ? 'Copied!' : roomCode}</span>
+                    {copied ? <Check size={13} /> : <Copy size={13} />}
                   </button>
                 )}
+              </div>
+
+              <div className="lobby-party-divider">
+                <span>or join a friend</span>
               </div>
 
               <div className="lobby-party-row">
                 <input
                   className="lobby-input"
-                  placeholder="Enter Host Code (e.g. ODDBIT-XXXX)"
+                  placeholder="Room code (e.g. ODDBIT-XXXX)"
                   value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value)}
+                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
                 />
-                <button type="button" className="lobby-pill-btn" onClick={() => void handleJoinRoom()}>
+                <button
+                  type="button"
+                  className="lobby-party-btn join"
+                  onClick={() => void handleJoinRoom()}
+                >
                   Join
                 </button>
               </div>
 
               <div className="lobby-net-meta">
-                <span>Travelers on Hilltop: {partyCount}/5</span>
-                {netStatus && <span>{netStatus}</span>}
+                <span className="lobby-party-count">Party: {partyCount}/5</span>
+                {netStatus && <span className="lobby-net-status">{netStatus}</span>}
               </div>
 
               <button
                 type="button"
-                className="lobby-pill-btn primary"
-                style={{ width: '100%', justifyContent: 'center', marginTop: 8 }}
+                className="lobby-pill-btn primary lobby-begin-btn"
                 onClick={() => handleStart(false)}
               >
+                <Play size={15} />
                 Begin Journey
               </button>
             </div>

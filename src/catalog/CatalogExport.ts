@@ -237,7 +237,7 @@ export async function exportSingleAssetPdf(
   def: CatalogAssetDef,
   stateLabel?: string
 ): Promise<void> {
-  const metrics = stage.loadAsset(def.id, stateLabel);
+  const metrics = await stage.loadAsset(def.id, stateLabel);
   await nextAnimationFrame();
   const canvas = stage.getCanvas();
   const jpeg = stage.captureJpegBytes(0.92);
@@ -269,7 +269,7 @@ export async function exportAllAssetsPdf(
   for (let i = 0; i < ASSET_REGISTRY.length; i++) {
     const def = ASSET_REGISTRY[i];
     onProgress?.(i + 1, ASSET_REGISTRY.length, def.name);
-    const metrics = stage.loadAsset(def.id, def.defaultState);
+    const metrics = await stage.loadAsset(def.id, def.defaultState);
     await nextAnimationFrame();
     const jpeg = stage.captureJpegBytes(0.88);
     cards.push({
@@ -281,7 +281,7 @@ export async function exportAllAssetsPdf(
     });
   }
 
-  stage.loadAsset(restoreId, restoreState);
+  await stage.loadAsset(restoreId, restoreState);
   const blob = buildPdfDocument(cards, false);
   downloadBlob(blob, 'oddbit-asset-catalog.pdf');
 }
@@ -396,7 +396,8 @@ export async function recordCatalogVideo(
   requestAnimationFrame(drawLoop);
 
   if (mode === 'single') {
-    const metrics = stage.loadAsset(currentId, currentState);
+    const metrics = await stage.loadAsset(currentId, currentState);
+    await nextAnimationFrame();
     overlay.title = currentState ? `${currentDef.name} (${currentState})` : currentDef.name;
     overlay.subtitle = `${currentDef.category}  |  ${metrics.width} x ${metrics.height} x ${metrics.depth}  |  ${metrics.triangles.toLocaleString()} tris`;
     onProgress?.('Recording 360° spin...');
@@ -405,13 +406,14 @@ export async function recordCatalogVideo(
     for (let i = 0; i < ASSET_REGISTRY.length; i++) {
       const def = ASSET_REGISTRY[i];
       onProgress?.(`Recording ${i + 1}/${ASSET_REGISTRY.length}: ${def.name}`);
-      const metrics = stage.loadAsset(def.id, def.defaultState);
+      const metrics = await stage.loadAsset(def.id, def.defaultState);
+      await nextAnimationFrame();
       overlay.title = def.name;
       overlay.indexLabel = `${i + 1}/${ASSET_REGISTRY.length}`;
       overlay.subtitle = `${def.category}  |  ${metrics.width} x ${metrics.height} x ${metrics.depth}  |  ${metrics.triangles.toLocaleString()} tris`;
       await waitMs(850);
     }
-    stage.loadAsset(currentId, currentState);
+    await stage.loadAsset(currentId, currentState);
   }
 
   recording = false;

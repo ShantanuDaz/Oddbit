@@ -105,6 +105,12 @@ export class CameraRig {
     this.trauma = Math.min(1, this.trauma + amount);
   }
 
+  public setAngles(yaw: number, pitch: number): void {
+    const { minPitchRad, maxPitchRad } = CONTROLLER_CONFIG.mouse;
+    this.yaw = yaw;
+    this.pitch = Math.max(minPitchRad, Math.min(maxPitchRad, pitch));
+  }
+
   public addLookDelta(deltaYaw: number, deltaPitch: number): void {
     this.yaw += deltaYaw;
     const { minPitchRad, maxPitchRad } = CONTROLLER_CONFIG.mouse;

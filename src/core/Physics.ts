@@ -1,4 +1,6 @@
+import * as THREE from 'three';
 import type { PlatformDef, WalkableZone } from './types';
+import type { InteractiveToysSystem } from '../game/world/InteractiveToys';
 
 export interface PlatformRuntime extends PlatformDef {
   currentY: number;
@@ -341,4 +343,69 @@ export function resolveSlopeLimit(
   }
   pos.x = prevX;
   pos.z = prevZ;
+}
+
+/**
+ * Builds a lightweight dev debug wireframe group displaying all active
+ * `SolidCollider` bounds (green) plus optional `InteractiveToysSystem` triggers (cyan).
+ */
+export function createColliderDebugGroup(
+  colliders: readonly SolidCollider[],
+  toys?: InteractiveToysSystem
+): THREE.Group {
+  const group = new THREE.Group();
+  group.name = 'ColliderDebugWireframes';
+
+  const solidMat = new THREE.MeshBasicMaterial({
+    color: 0x22c55e,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.7,
+    depthTest: false,
+  });
+  const triggerMat = new THREE.MeshBasicMaterial({
+    color: 0x22d3ee,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.8,
+    depthTest: false,
+  });
+
+  for (let i = 0; i < colliders.length; i++) {
+    const c = colliders[i];
+    const minY = c.minY ?? 0;
+    const maxY = c.maxY ?? minY + 3;
+    const h = Math.max(0.4, maxY - minY);
+    const cy = (minY + maxY) * 0.5;
+    if (c.kind === 'cylinder') {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(c.radius, c.radius, h, 10, 1), solidMat);
+      m.position.set(c.x, cy, c.z);
+      m.renderOrder = 999;
+      group.add(m);
+    } else {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(c.halfW * 2, h, c.halfD * 2), solidMat);
+      m.position.set(c.x, cy, c.z);
+      m.rotation.y = c.rotY ?? 0;
+      m.renderOrder = 999;
+      group.add(m);
+    }
+  }
+
+  if (toys) {
+    for (const jp of toys.jumpPads) {
+      const m = new THREE.Mesh(new THREE.CylinderGeometry(jp.radius, jp.radius, 0.9, 12, 1), triggerMat);
+      m.position.set(jp.position.x, jp.position.y + 0.45, jp.position.z);
+      m.renderOrder = 999;
+      group.add(m);
+    }
+    for (const mb of toys.magBoosts) {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(mb.halfW * 2, 0.35, mb.halfD * 2), triggerMat);
+      m.position.set(mb.position.x, mb.position.y + 0.2, mb.position.z);
+      m.rotation.y = mb.rotY;
+      m.renderOrder = 999;
+      group.add(m);
+    }
+  }
+
+  return group;
 }

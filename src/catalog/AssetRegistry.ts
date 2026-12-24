@@ -72,6 +72,8 @@ export interface AssetInstance {
 
 export interface CatalogAssetDef extends AssetMeta {
   sourceFile: string;
+  /** Optional static `.glb` URL (loaded asynchronously via `ModelLoader`). */
+  glbUrl?: string;
   states?: readonly string[];
   defaultState?: string;
   create: (ctx: AssetBuildContext) => AssetInstance;

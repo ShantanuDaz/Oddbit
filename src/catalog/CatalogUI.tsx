@@ -97,8 +97,15 @@ export function CatalogUI() {
   useEffect(() => {
     const stage = stageRef.current;
     if (!stage) return;
-    const nextMetrics = stage.loadAsset(selectedAsset.id, activeState);
-    setMetrics(nextMetrics);
+    let cancelled = false;
+    void stage.loadAsset(selectedAsset.id, activeState).then((nextMetrics) => {
+      if (!cancelled) {
+        setMetrics(nextMetrics);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [selectedAsset.id, activeState]);
 
   const handleSelectAsset = (id: string) => {
