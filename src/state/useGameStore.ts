@@ -20,6 +20,12 @@ export interface ActiveTablet {
   lines: string[];
 }
 
+export interface ActiveWaypoint {
+  label: string;
+  x: number;
+  z: number;
+}
+
 export const DEFAULT_PROFILE: HeroProfile = {
   id: 'local-hero',
   name: 'Lyra',
@@ -57,6 +63,7 @@ interface GameUiState {
   shardsCollected: number;
   shardsTotal: number;
   activeTablet: ActiveTablet | null;
+  activeWaypoint: ActiveWaypoint | null;
   nearbyInteractLabel: string | null;
   levelCompleted: boolean;
   isTouchDevice: boolean;
@@ -82,6 +89,7 @@ interface GameUiState {
   setHp: (hp: number) => void;
   incrementShards: () => void;
   setActiveTablet: (tablet: ActiveTablet | null) => void;
+  setActiveWaypoint: (waypoint: ActiveWaypoint | null) => void;
   setNearbyInteractLabel: (label: string | null) => void;
   completeCurrentLevel: (levelId: string, levelName: string) => Promise<void>;
   setIsTouchDevice: (isTouch: boolean) => void;
@@ -103,6 +111,7 @@ export const useGameStore = create<GameUiState>((set, get) => ({
   shardsCollected: 0,
   shardsTotal: 0,
   activeTablet: null,
+  activeWaypoint: null,
   nearbyInteractLabel: null,
   levelCompleted: false,
   isTouchDevice: detectTouchDevice(),
@@ -257,6 +266,7 @@ export const useGameStore = create<GameUiState>((set, get) => ({
   setHp: (hp) => set({ hp }),
   incrementShards: () => set((s) => ({ shardsCollected: s.shardsCollected + 1 })),
   setActiveTablet: (activeTablet) => set({ activeTablet }),
+  setActiveWaypoint: (activeWaypoint) => set({ activeWaypoint }),
   setNearbyInteractLabel: (nearbyInteractLabel) => set({ nearbyInteractLabel }),
   completeCurrentLevel: async (levelId, levelName) => {
     if (get().levelCompleted) return;

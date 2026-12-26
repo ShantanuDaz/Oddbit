@@ -30,8 +30,8 @@ const _cDuskM = new THREE.Color(0xd9736b);
 const _cDuskH = new THREE.Color(0xff9261);
 const _cDuskSun = new THREE.Color(0xff8e4f);
 const GOLDEN_HORIZON_HEX = 0xdff3fa;
-const DEFAULT_FOG_NEAR = 125;
-const DEFAULT_FOG_FAR = 290;
+const DEFAULT_FOG_NEAR = 135;
+const DEFAULT_FOG_FAR = 340;
 const DAY_CYCLE_HOURS_PER_SEC = 24 / 360; // 1 full day every 6 minutes
 
 export type CameraMode = 'third_person' | 'first_person';
@@ -56,6 +56,31 @@ export class Engine {
   private sunOffsetX = 42;
   private sunOffsetY = 26;
   private sunOffsetZ = 22;
+  private indoorMode = false;
+
+  public setIndoorAmbiance(active: boolean): void {
+    this.indoorMode = active;
+    if (active) {
+      this.skyDome.visible = false;
+      this.scene.background = new THREE.Color(0x283446);
+      this.scene.fog = null;
+      this.sunLight.color.setHex(0xffdfad);
+      this.sunLight.intensity = 2.25;
+      this.hemiLight.color.setHex(0xffe9cc);
+      this.hemiLight.groundColor.setHex(0x6b5344);
+      this.hemiLight.intensity = 0.85;
+      this.sunLight.position.set(12, 16, 10);
+      this.sunLight.target.position.set(0, 1, 0);
+      this.renderer.shadowMap.needsUpdate = true;
+    } else {
+      this.skyDome.visible = true;
+      this.scene.fog = new THREE.Fog(GOLDEN_HORIZON_HEX, DEFAULT_FOG_NEAR, DEFAULT_FOG_FAR);
+      this.updateSkyForTimeOfDay();
+      this.lastShadowX = Infinity;
+      this.lastShadowZ = Infinity;
+      this.renderer.shadowMap.needsUpdate = true;
+    }
+  }
 
   constructor(canvas: HTMLCanvasElement) {
     const skyZenith = PALETTE.SKY_ZENITH;
@@ -92,11 +117,11 @@ export class Engine {
     this.scene.environment = MaterialLibrary.getStudioEnvironment(this.renderer);
     this.scene.environmentIntensity = 0.28;
 
-    // Crisp Sunlit Coastal Lighting Rig: Cool sky HemisphereLight + warm sand bounce + golden-morning DirectionalLight
-    this.hemiLight = new THREE.HemisphereLight(0xaedfff, 0x6f7f64, 0.58);
+    // Storybook Sunbeam Lighting Rig: cool sky-blue shadow bounce vs warm golden sunlight
+    this.hemiLight = new THREE.HemisphereLight(0x5482bd, 0x344d6a, 0.41);
     this.scene.add(this.hemiLight);
 
-    this.sunLight = new THREE.DirectionalLight(0xffebd0, 2.65);
+    this.sunLight = new THREE.DirectionalLight(0xffdca0, 3.22);
     this.sunLight.position.set(42, 26, 22);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(1536, 1536);
@@ -179,21 +204,22 @@ export class Engine {
   }
 
   public snapLobbyCamera(x: number, y: number, z: number): void {
-    this.camera.fov = 40;
+    this.camera.fov = 44;
     this.camera.updateProjectionMatrix();
-    this.lobbyTarget.set(x - 0.8, y + 1.0, z - 8.5);
-    this.camera.position.set(x + 12.5, y + 8.5, z + 14.5);
+    // Postcard framing over Fountain Square, Sunbeam Boulevard & Lantern Alley
+    this.lobbyTarget.set(x + 8.0, y + 3.2, Math.min(z - 28.0, -4.0));
+    this.camera.position.set(x - 16.0, y + 14.5, z + 18.0);
     this.camera.lookAt(this.lobbyTarget);
     this.skyDome.position.copy(this.camera.position);
-    this.sunLight.position.set(x + 28, y + 13, z + 14);
-    this.sunLight.target.position.set(x, y, z);
+    this.sunLight.position.set(x + 36, y + 22, z + 18);
+    this.sunLight.target.position.set(x, y, z - 12);
   }
 
   public updateLobbyCamera(elapsed: number, x: number, y: number, z: number): void {
-    const swayX = Math.sin(elapsed * 0.35) * 0.8;
-    const swayY = Math.cos(elapsed * 0.28) * 0.25;
-    this.lobbyTarget.set(x - 0.8 + swayX * 0.2, y + 1.0, z - 8.5);
-    this.camera.position.set(x + 12.5 + swayX, y + 8.5 + swayY, z + 14.5);
+    const sweep = Math.sin(elapsed * 0.22);
+    const bob = Math.cos(elapsed * 0.19) * 0.6;
+    this.lobbyTarget.set(x + 8.0 + sweep * 12.0, y + 3.0, Math.min(z - 28.0, -4.0));
+    this.camera.position.set(x - 14.0 + sweep * 16.0, y + 14.5 + bob, z + 18.0 - Math.abs(sweep) * 4.0);
     this.camera.lookAt(this.lobbyTarget);
     this.skyDome.position.copy(this.camera.position);
   }
@@ -255,20 +281,20 @@ export class Engine {
       _todMid.copy(_cDawnM).lerp(_cDayM, t);
       _todHorizon.copy(_cDawnH).lerp(_cDayH, t);
       _todSun.copy(_cDawnSun).lerp(_cDaySun, t);
-      _todHemiSky.setHex(0xaedfff);
-      _todHemiGround.setHex(0x6f7f64);
-      sunIntensity = 2.2 + t * 0.45;
-      hemiIntensity = 0.54 + t * 0.04;
+      _todHemiSky.setHex(0x5482bd);
+      _todHemiGround.setHex(0x344d6a);
+      sunIntensity = 2.75 + t * 0.48;
+      hemiIntensity = 0.39 + t * 0.04;
       nightF = Math.max(0, 0.15 * (1 - t));
     } else if (h < 16.5) {
       _todZenith.copy(_cDayZ);
       _todMid.copy(_cDayM);
       _todHorizon.copy(_cDayH);
       _todSun.copy(_cDaySun);
-      _todHemiSky.setHex(0xaedfff);
-      _todHemiGround.setHex(0x6f7f64);
-      sunIntensity = 2.65;
-      hemiIntensity = 0.58;
+      _todHemiSky.setHex(0x5482bd);
+      _todHemiGround.setHex(0x344d6a);
+      sunIntensity = 3.22;
+      hemiIntensity = 0.42;
       nightF = 0;
     } else if (h < 19.0) {
       const t = (h - 16.5) / 2.5;
@@ -321,6 +347,7 @@ export class Engine {
   }
 
   public syncAtmosphere(targetX: number, targetY: number, targetZ: number, dt: number): void {
+    if (this.indoorMode) return;
     this.skyDome.position.copy(this.camera.position);
     this.timeOfDay = (this.timeOfDay + dt * DAY_CYCLE_HOURS_PER_SEC) % 24;
     this.updateSkyForTimeOfDay();

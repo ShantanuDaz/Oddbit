@@ -67,30 +67,45 @@ export const scenarios = {
   },
 
   city: {
-    description: '18s city explore: Downtown Avenue, Market stalls, Player Home rest, Mag-Boost & skyline sweep',
+    description: '26s E1 Sol Downtown showcase: Lobby postcard -> Fountain Square -> Sunset Lantern Alley -> Terrace Lane -> Hero Home interior + Bed rest + exit',
     async run(page, h) {
+      // 1. 2s Lobby postcard view sweeping over Fountain Square, Sunbeam Blvd & Lantern Alley
+      await h.wait(2200);
       await h.enterGame(page);
-      await h.setTimeOfDay(page, 11.0);
-      const pois = resolvePois(await h.getLandmarks(page), h.findLandmark);
+      await h.setTimeOfDay(page, 10.2);
 
-      // Walk down Downtown Avenue past apartments & market stalls
-      await h.teleport(page, pois.market.x - 16, pois.market.z + 4, -Math.PI / 2);
-      await h.panCamera(page, -Math.PI / 2, -Math.PI / 2 + 0.35, -0.12, 900);
+      // 2. Walk around Fountain Square & past curbside streetlamps / parked cars (Morning light)
+      await h.teleport(page, 0, 34, 0);
+      await h.walk(page, ['KeyW'], 2200);
+      await h.panCamera(page, 0, 0.85, -0.08, 1600);
+      await h.teleport(page, -34, -2.5, Math.PI / 2);
+      await h.walk(page, ['KeyW'], 1800);
+
+      // 3. Golden Sunset (17.8) stroll through Lantern Alley (sunbeams + glowing string lights)
+      await h.setTimeOfDay(page, 17.8);
+      await h.teleport(page, 54, -28, Math.PI);
       await h.walk(page, ['KeyW'], 3400);
-      await h.walk(page, ['KeyW', 'ShiftLeft'], 1800);
 
-      // Visit Player Home doorstep & press E to rest
-      await h.teleport(page, pois.home.x + 7, pois.home.z + 5, 1.0);
-      await h.walk(page, ['KeyW'], 1600);
-      await h.pressKey(page, 'KeyE', 150);
+      // 4. Walk up Terrace Lane to Hero's Terrace Home front door, enter interior, rest on Bed & exit
+      await h.setTimeOfDay(page, 10.2);
+      await h.teleport(page, -62, -52.5, 0);
+      await h.walk(page, ['KeyW'], 650);
+      await h.wait(500);
+      await h.pressKey(page, 'KeyE', 160);
       await h.wait(1200);
-
-      // Sprint through City Cross Street toward a Mag-Boost strip
-      await h.teleport(page, pois.city.x, pois.city.z - 14, Math.PI);
-      await h.walk(page, ['KeyW', 'ShiftLeft'], 2600);
-
-      // Skyline camera sweep
-      await h.panCamera(page, Math.PI - 0.8, Math.PI + 0.9, -0.18, 4200);
+      // Pan & stroll inside Hero's Terrace Home
+      await h.panCamera(page, Math.PI, Math.PI + 0.55, -0.1, 1400);
+      await h.walk(page, ['KeyW'], 1100);
+      // Walk to the Bed (West side, trigger around x=-4.5, z=-0.5) & interact (E)
+      await h.teleport(page, -4.5, -0.6, 0);
+      await h.wait(500);
+      await h.pressKey(page, 'KeyE', 160);
+      await h.wait(1400);
+      // Walk to Front Door (x=0, z=4.3) & step back outside onto Terrace Lane
+      await h.teleport(page, 0, 4.2, Math.PI);
+      await h.wait(400);
+      await h.pressKey(page, 'KeyE', 160);
+      await h.wait(1400);
     },
   },
 

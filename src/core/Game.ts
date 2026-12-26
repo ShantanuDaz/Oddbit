@@ -18,6 +18,7 @@ import { MaterialLibrary } from '../graphics/MaterialLibrary';
 import { ParticleSystem } from '../graphics/ParticleSystem';
 import { useGameStore } from '../state/useGameStore';
 import type { LevelHooks, LoadedLevel } from '../game/world/LoreTablet';
+import { InteriorLoader, type BuiltInteriorRoom } from '../game/world/InteriorLoader';
 import { PLANET_REGISTRY } from '../game/planets/planet-registry';
 import { CombatRunner } from './CombatRunner';
 import { attachDevBridge, detachDevBridge } from './DevBridge';
@@ -72,6 +73,12 @@ export class Game {
   private lastTodLabel = '';
   private colliderDebugGroup: THREE.Group | null = null;
   private colliderDebugEnabled = false;
+  private readonly interiorLoader = new InteriorLoader();
+  private interiorGroup: THREE.Group | null = null;
+  private activeInterior: BuiltInteriorRoom | null = null;
+  private outdoorReturnPos = new THREE.Vector3();
+  private outdoorReturnYaw = 0;
+  private interiorTransitioning = false;
   private readonly remotePlayers = new Map<string, Hero>();
   private readonly handleAudioGesture = (): void => {
     this.audio.unlock();
@@ -120,6 +127,12 @@ export class Game {
         this.lastTodLabel = label;
         EventBus.emit('TIME_OF_DAY_UPDATE', { hour, label });
         EventBus.emit('TOAST_SHOW', { text: `Sky: ${label}`, durationMs: 1400 });
+      }),
+      EventBus.on('ENTER_INTERIOR', ({ interiorId }) => {
+        this.enterInterior(interiorId);
+      }),
+      EventBus.on('EXIT_INTERIOR', () => {
+        this.exitInterior();
       })
     );
 
@@ -169,6 +182,19 @@ export class Game {
       throw new Error(`No planet builder registered in PLANET_REGISTRY for "${def.id}"`);
     }
     this.loadedLevel = builder(def, this.engine.levelGroup);
+    if (this.interiorGroup) {
+      this.engine.scene.remove(this.interiorGroup);
+      AssetDisposal.disposeGroup(this.interiorGroup);
+      this.interiorGroup = null;
+      this.activeInterior = null;
+      this.engine.levelGroup.visible = true;
+      this.engine.setIndoorAmbiance(false);
+    }
+    if (this.loadedLevel.interiors) {
+      for (const interior of this.loadedLevel.interiors) {
+        this.interiorLoader.registerInterior(interior);
+      }
+    }
     // Register solid architectural meshes + optional terrain height fn for camera occlusion
     this.engine.setCameraOccluders(this.loadedLevel.platformMeshes, this.loadedLevel.terrainHeightFn);
     this.combat.reset();
@@ -181,7 +207,11 @@ export class Game {
 
     this.engine.levelGroup.add(this.hero.group);
     this.engine.levelGroup.add(this.hero.shadow);
-    this.hero.spawnAt(def.spawn);
+    const spawnGroundY = this.loadedLevel.terrainHeightFn
+      ? this.loadedLevel.terrainHeightFn(def.spawn.x, def.spawn.z)
+      : def.spawn.y;
+    const snappedSpawn = { x: def.spawn.x, y: spawnGroundY, z: def.spawn.z };
+    this.hero.spawnAt(snappedSpawn);
     if (this.colliderDebugEnabled) {
       this.syncColliderDebug();
     }
@@ -409,6 +439,14 @@ export class Game {
       this.inputManager.consumeBuffer('interact');
     }
 
+    const activeTerrainFn = this.activeInterior
+      ? () => 0
+      : this.loadedLevel.terrainHeightFn;
+    const activeColliders = this.activeInterior
+      ? this.activeInterior.colliders
+      : this.loadedLevel.colliders;
+    const activeWaterY = this.activeInterior ? undefined : this.loadedLevel.waterY;
+
     if (store.activeTablet) {
       if (interactPressed || input.actions.jump.buffered) {
         this.inputManager.consumeBuffer('jump');
@@ -426,9 +464,9 @@ export class Game {
         () => {},
         () => {},
         this.loadedLevel.walkableZones,
-        this.loadedLevel.terrainHeightFn,
-        this.loadedLevel.colliders,
-        this.loadedLevel.waterY,
+        activeTerrainFn,
+        activeColliders,
+        activeWaterY,
         this.loadedLevel.maxWadeDepth,
         input.actions.jump.isHeld
       );
@@ -468,9 +506,9 @@ export class Game {
           EventBus.emit('INPUT_ACTION', { action: 'DASH' });
         },
         this.loadedLevel.walkableZones,
-        this.loadedLevel.terrainHeightFn,
-        this.loadedLevel.colliders,
-        this.loadedLevel.waterY,
+        activeTerrainFn,
+        activeColliders,
+        activeWaterY,
         this.loadedLevel.maxWadeDepth,
         input.actions.jump.isHeld
       );
@@ -524,14 +562,19 @@ export class Game {
       particles: this.particles,
       audio: this.audio,
     });
-    this.loadedLevel.toys?.update(
-      dt,
-      this.hero,
-      this.particles,
-      this.audio,
-      this.loadedLevel.terrainHeightFn,
-      this.loadedLevel.colliders
-    );
+    if (this.activeInterior) {
+      this.activeInterior.onUpdate?.(dt, this.elapsed);
+    } else {
+      this.loadedLevel.onVisualUpdate?.(dt, this.elapsed, this.engine.nightFactor);
+      this.loadedLevel.toys?.update(
+        dt,
+        this.hero,
+        this.particles,
+        this.audio,
+        this.loadedLevel.terrainHeightFn,
+        this.loadedLevel.colliders
+      );
+    }
     if (this.hero.isSpeedBoosted) {
       this.boostTrailTimer += dt;
       if (this.boostTrailTimer >= 0.07) {
@@ -565,7 +608,15 @@ export class Game {
 
     const interactCtx = {
       hero: this.hero,
-      level: this.loadedLevel,
+      level: this.activeInterior
+        ? {
+            ...this.loadedLevel,
+            tablets: [],
+            npcs: [],
+            restPoint: undefined,
+            interactPoints: this.activeInterior.interactPoints,
+          }
+        : this.loadedLevel,
       def: this.currentDef,
       hooks: this.currentHooks,
       audio: this.audio,
@@ -579,14 +630,18 @@ export class Game {
       },
     };
     this.interactables.updateInteractables(interactCtx, dt);
-    this.interactables.updateExitPortal(interactCtx, store.shardsCollected, store.shardsTotal, dt);
+    if (!this.activeInterior) {
+      this.interactables.updateExitPortal(interactCtx, store.shardsCollected, store.shardsTotal, dt);
+    }
 
     this.posEmitTimer += dt;
     if (this.posEmitTimer >= 0.12) {
       this.posEmitTimer = 0;
+      const ox = this.loadedLevel.worldOriginOffset?.x ?? 0;
+      const oz = this.loadedLevel.worldOriginOffset?.z ?? 0;
       EventBus.emit('PLAYER_POS_UPDATE', {
-        x: this.hero.pos.x,
-        z: this.hero.pos.z,
+        x: this.hero.pos.x + ox,
+        z: this.hero.pos.z + oz,
         yaw: this.hero.yaw,
       });
     }
@@ -612,6 +667,72 @@ export class Game {
       EventBus.emit('GAMEPLAY_STARTED');
       this.currentHooks?.onEnter?.(this.loadedLevel);
     }
+  }
+
+  private enterInterior(interiorId: string): void {
+    if (this.interiorTransitioning || this.activeInterior || !this.loadedLevel) return;
+    this.interiorTransitioning = true;
+    EventBus.emit('SCREEN_FADE', { active: true });
+    window.setTimeout(() => {
+      const built = this.interiorLoader.enterInterior(interiorId);
+      if (!built || !this.loadedLevel) {
+        EventBus.emit('SCREEN_FADE', { active: false });
+        this.interiorTransitioning = false;
+        return;
+      }
+      this.outdoorReturnPos.copy(this.hero.pos);
+      this.outdoorReturnYaw = this.hero.yaw;
+      this.engine.levelGroup.visible = false;
+      this.interiorGroup = new THREE.Group();
+      this.interiorGroup.add(built.group);
+      this.interiorGroup.add(this.hero.group);
+      this.interiorGroup.add(this.hero.shadow);
+      this.engine.scene.add(this.interiorGroup);
+      this.activeInterior = built;
+      this.engine.setIndoorAmbiance(true);
+      this.engine.setCameraOccluders([]);
+      this.hero.spawnAt({ x: 0, y: 0.05, z: 3.4 });
+      this.hero.yaw = Math.PI;
+      this.engine.cameraRig.snapTo(0, 0.05, 3.4, this.combat.stance);
+      EventBus.emit('TOAST_SHOW', { text: "Hero's Terrace Home", durationMs: 1600 });
+      window.setTimeout(() => {
+        EventBus.emit('SCREEN_FADE', { active: false });
+        this.interiorTransitioning = false;
+      }, 120);
+    }, 240);
+  }
+
+  private exitInterior(): void {
+    if (this.interiorTransitioning || !this.activeInterior || !this.loadedLevel) return;
+    this.interiorTransitioning = true;
+    EventBus.emit('SCREEN_FADE', { active: true });
+    window.setTimeout(() => {
+      const def = this.interiorLoader.exitInterior();
+      this.engine.levelGroup.add(this.hero.group);
+      this.engine.levelGroup.add(this.hero.shadow);
+      if (this.interiorGroup) {
+        this.engine.scene.remove(this.interiorGroup);
+        AssetDisposal.disposeGroup(this.interiorGroup);
+        this.interiorGroup = null;
+      }
+      this.activeInterior = null;
+      this.engine.levelGroup.visible = true;
+      this.engine.setIndoorAmbiance(false);
+      this.engine.setCameraOccluders(this.loadedLevel!.platformMeshes, this.loadedLevel!.terrainHeightFn);
+      const exitPos = def?.exitPosition ?? {
+        x: this.outdoorReturnPos.x,
+        y: this.outdoorReturnPos.y,
+        z: this.outdoorReturnPos.z,
+      };
+      this.hero.spawnAt(exitPos);
+      this.hero.yaw = exitPos.yaw ?? this.outdoorReturnYaw;
+      this.engine.cameraRig.snapTo(exitPos.x, exitPos.y, exitPos.z, this.combat.stance);
+      EventBus.emit('TOAST_SHOW', { text: 'Terrace Lane — E1 Sol Downtown', durationMs: 1600 });
+      window.setTimeout(() => {
+        EventBus.emit('SCREEN_FADE', { active: false });
+        this.interiorTransitioning = false;
+      }, 120);
+    }, 240);
   }
 
   private syncColliderDebug(): void {

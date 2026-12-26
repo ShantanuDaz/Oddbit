@@ -64,3 +64,13 @@ Every planet MUST be physically solid—never ship decorative meshes that player
 - Keep arch/doorway/gazebo centers open and walkable (collide only pillars/posts).
 - Always set `LoadedLevel.waterY` + `maxWadeDepth` on planets with water/liquid so `resolveWaterBoundary` stops players cleanly at the shoreline.
 - Use `resolveSlopeLimit` for steep cliffs/rims and a second `resolveSolidColliders` pass after dashing to prevent corner tunneling.
+
+## Blueprint-First Planet & Sector Architecture
+
+- **Single source of truth (`src/game/world/BlueprintTypes.ts`):** Both the 2.5D Interactive World Atlas (`src/ui/PlanetMap.tsx` + `src/ui/map/`) and future 3D sector builders share the exact same `PlanetBlueprint`, `ContinentDef`, `BridgeDef`, `SectorBlueprint`, `StreetDef`, and `MappedEntity` types.
+- **3-Stage Planet Pipeline:**
+  1. **Stage 1 — Macro Map (`src/game/planets/<slug>/macro-map.ts`):** Define continents, offshore islets, highway loops, bridges, biome doodles, and sector stubs.
+  2. **Stage 2 — Sector Story (`sectors/<id>/story.md`):** Author sectors in focused batches of 3 before building 3D geometry.
+  3. **Stage 3 — Street & Building Metadata (`sectors/<id>/blueprint.ts`):** Specify named streets, building coordinates, dimensions (`width`/`depth`/`height`), `assetLane` (`sculta` | `cc0-pack` | `procedural`), `collision`, and `interiorId` (for enterable pocket interiors via `InteriorLoader.ts`).
+  4. **3D Sector Build:** Stream sectors with `SectorStreamer.ts` and read exact coordinates, dimensions, and metadata from `sectors/<id>/blueprint.ts`—**never** hardcode building/street positions in 3D builders.
+- **Unbuilt Sectors:** Leave unbuilt sectors marked `buildStatus: 'under-development'` so `SectorStreamer.buildUnderDevelopmentPlaceholder()` displays stylized striped road barriers and a floating `"UNDER DEVELOPMENT"` holo-sign.

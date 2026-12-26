@@ -81,6 +81,12 @@ export interface LoadedLevel {
     onInteract: (audio: import('../../audio/SoundSynth').SoundSynth) => void;
   }>;
   lampMats?: import('three').MeshStandardMaterial[];
+  /** Optional offset added to PLAYER_POS_UPDATE so sector-local 3D coords sync with macro Atlas. */
+  worldOriginOffset?: { x: number; z: number };
+  /** Optional enterable pocket interiors registered by this planet. */
+  interiors?: import('./InteriorLoader').InteriorDefinition[];
+  /** Optional lightweight per-frame sunbeam / fountain updater (zero allocations). */
+  onVisualUpdate?: (dt: number, elapsed: number, nightFactor: number) => void;
 }
 
 export interface LevelHooks {

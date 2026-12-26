@@ -129,6 +129,7 @@ export function HUDController({
   const [jetpackActive, setJetpackActive] = useState(false);
   const [timeLabel, setTimeLabel] = useState('Morning');
   const [showControlsHint, setShowControlsHint] = useState(true);
+  const [screenFade, setScreenFade] = useState(false);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setShowControlsHint(false), 5200);
@@ -222,6 +223,13 @@ export function HUDController({
         setJetpackActive(active);
       }),
       EventBus.on('TIME_OF_DAY_UPDATE', ({ label }) => setTimeLabel(label)),
+      EventBus.on('SCREEN_FADE', ({ active }) => setScreenFade(active)),
+      EventBus.on('OPEN_CUSTOMIZER', () => {
+        document.exitPointerLock?.();
+        setPaused(true);
+        setPauseSettingsOpen(true);
+        EventBus.emit('GAME_PAUSED', { paused: true });
+      }),
     ];
     const onPointerLockChange = () => setPointerLocked(Boolean(document.pointerLockElement));
     document.addEventListener('pointerlockchange', onPointerLockChange);
@@ -447,6 +455,20 @@ export function HUDController({
           />
         );
       })()}
+      {screenFade && (
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'linear-gradient(135deg, #1b283c 0%, #2c3e55 100%)',
+            opacity: screenFade ? 1 : 0,
+            transition: 'opacity 220ms ease',
+            pointerEvents: 'none',
+          }}
+        />
+      )}
     </>
   );
 }

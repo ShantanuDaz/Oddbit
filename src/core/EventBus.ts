@@ -46,6 +46,10 @@ export type GameEventMap = {
   JETPACK_UPDATE: { fuel: number; active: boolean };
   TIME_OF_DAY_CYCLE: undefined;
   TIME_OF_DAY_UPDATE: { hour: number; label: string };
+  SCREEN_FADE: { active: boolean };
+  OPEN_CUSTOMIZER: undefined;
+  ENTER_INTERIOR: { interiorId: string };
+  EXIT_INTERIOR: undefined;
 };
 
 type Listener<T> = (payload: T) => void;

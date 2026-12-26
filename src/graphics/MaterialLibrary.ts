@@ -652,14 +652,14 @@ export const MaterialLibrary = {
     if (cached) return cached as THREE.MeshStandardMaterial;
 
     const mat = new THREE.MeshStandardMaterial({
-      color: 0x269fb9,
-      emissive: 0x124d5c,
-      emissiveIntensity: 0.14,
-      roughness: 0.24,
-      metalness: 0.02,
-      envMapIntensity: 1.1,
+      color: 0x22b8cf,
+      emissive: 0x0e7c9e,
+      emissiveIntensity: 0.22,
+      roughness: 0.16,
+      metalness: 0.04,
+      envMapIntensity: 1.35,
       transparent: true,
-      opacity: 0.88,
+      opacity: 0.9,
     });
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.uWaterTime = waterTimeUniform;
@@ -678,12 +678,14 @@ export const MaterialLibrary = {
           '#include <color_fragment>',
           `#include <color_fragment>
           float bankDist = abs(vWaterUv.x - 0.5) * 2.0;
-          float ripple = sin(vWaterWp.z * 5.2 + uWaterTime * 2.2 + sin(vWaterWp.x * 4.0) * 1.3) * 0.5 + 0.5;
-          vec3 deepCol = diffuseColor.rgb * 0.82;
-          vec3 edgeCol = diffuseColor.rgb * 1.24 + vec3(0.06, 0.12, 0.12);
-          diffuseColor.rgb = mix(deepCol, edgeCol, smoothstep(0.35, 0.92, bankDist));
-          float foam = smoothstep(0.86, 0.98, bankDist + ripple * 0.06);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.88, 0.96, 0.97), foam * 0.55);`
+          float ripple = sin(vWaterWp.z * 0.42 + uWaterTime * 1.9 + sin(vWaterWp.x * 0.35) * 1.8) * 0.5 + 0.5;
+          vec3 deepCol = vec3(0.055, 0.486, 0.620); // #0E7C9E deep bay
+          vec3 shallowCol = vec3(0.133, 0.722, 0.812); // #22B8CF shallow turquoise
+          diffuseColor.rgb = mix(deepCol, shallowCol, smoothstep(0.15, 0.92, bankDist * 0.75 + ripple * 0.28));
+          float foam = smoothstep(0.84, 0.97, bankDist + ripple * 0.08);
+          float shimmer = pow(ripple, 6.0) * 0.22;
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.95, 0.99, 1.0), foam * 0.68);
+          diffuseColor.rgb += vec3(0.95, 0.97, 0.88) * shimmer;`
         );
     };
     mat.customProgramCacheKey = () => 'water:clay-two-tone';

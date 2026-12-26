@@ -3,8 +3,7 @@ import { CatalogUI } from './catalog/CatalogUI';
 import { EventBus } from './core/EventBus';
 import type { InputController, InputDeviceKind } from './controls/InputController';
 import { Game } from './core/Game';
-import { homePlanetConfig } from './game/planets/home-planet/planet.config';
-import { homePlanetHooks } from './game/planets/home-planet/planet.hooks';
+import { PLANET_REGISTRY } from './game/planets/planet-registry';
 import { useGameStore } from './state/useGameStore';
 import { HUDController } from './ui/HUDController';
 import { LobbyUI } from './ui/LobbyUI';
@@ -51,7 +50,8 @@ function GameApp() {
     const game = new Game(canvas);
     gameRef.current = game;
     game.setLobbyMode(screen === 'lobby');
-    game.loadLevel(homePlanetConfig, homePlanetHooks);
+    const entry = PLANET_REGISTRY['00_home_planet'];
+    game.loadLevel(entry.config, entry.hooks);
     game.start();
     setInputManager(game.inputManager);
 
@@ -78,7 +78,8 @@ function GameApp() {
         nearbyInteractLabel: null,
       });
       gameRef.current.setLobbyMode(true);
-      gameRef.current.loadLevel(homePlanetConfig, homePlanetHooks);
+      const entry = PLANET_REGISTRY['00_home_planet'];
+      gameRef.current.loadLevel(entry.config, entry.hooks);
     }
   }, [screen]);
 

@@ -1,7 +1,19 @@
-import { useEffect, useRef } from 'react';
-import { Compass, X } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Compass, Minus, Plus, RotateCcw, X } from 'lucide-react';
 import type { LevelDefinition } from '../core/types';
-import { PLANET_REGISTRY } from '../game/planets/planet-registry';
+import { SOLTERRA_BLUEPRINT } from '../game/planets/solterra/macro-map';
+import type { ContinentDef } from '../game/world/BlueprintTypes';
+import { useGameStore, type ActiveWaypoint } from '../state/useGameStore';
+import {
+  getBaseScale,
+  pickAtlasTarget,
+  renderAtlas,
+  screenToWorld,
+  type AtlasCamera,
+  type AtlasLayerFilter,
+  type AtlasSelection,
+} from './map/AtlasRenderer';
+import { AtlasInspector } from './map/AtlasInspector';
 
 interface PlanetMapProps {
   level: LevelDefinition;
@@ -13,366 +25,386 @@ interface PlanetMapProps {
   onClose: () => void;
 }
 
-const CELL_SIZE = 7.0;
-
-function toCellKey(x: number, z: number): string {
-  return `${Math.round(x / CELL_SIZE)},${Math.round(z / CELL_SIZE)}`;
+interface FlyToAnim {
+  sx: number;
+  sz: number;
+  szoom: number;
+  tx: number;
+  tz: number;
+  tzoom: number;
+  start: number;
+  duration: number;
 }
 
+const DEFAULT_CAM: AtlasCamera = { x: 0, z: 0, zoom: 0.92 };
+const MIN_ZOOM = 0.45;
+const MAX_ZOOM = 10.0;
+
+const FILTERS: { id: AtlasLayerFilter; label: string; dot: string }[] = [
+  { id: 'all', label: 'All', dot: '#FFB703' },
+  { id: 'enterable', label: 'Enterable', dot: '#48BFE3' },
+  { id: 'static', label: 'Static', dot: '#F4A261' },
+  { id: 'toys-landmarks', label: 'Toys & Landmarks', dot: '#FF7D85' },
+  { id: 'under-dev', label: 'Under Dev', dot: '#FF8A4C' },
+];
+
 /**
- * Stylized top-down Planet Map overlay (toggled with M or the HUD map button).
- * Explored areas render warm and crisp with full landmark labels;
- * unexplored areas remain muted, low-contrast, and low-detail.
+ * Cute, sunlit 2.5D Interactive World Atlas (toggled with M).
  */
 export function PlanetMap({
   level,
   playerX,
   playerZ,
   playerYaw,
-  exploredSet,
   exploredPercent,
   onClose,
 }: PlanetMapProps) {
+  const blueprint = SOLTERRA_BLUEPRINT;
+  const activeWaypoint = useGameStore((s) => s.activeWaypoint);
+  const setActiveWaypoint = useGameStore((s) => s.setActiveWaypoint);
+
+  const backdropRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const camRef = useRef<AtlasCamera>({ ...DEFAULT_CAM });
+  const flyRef = useRef<FlyToAnim | null>(null);
+  const velRef = useRef<{ vx: number; vz: number }>({ vx: 0, vz: 0 });
+  const dragRef = useRef<{ active: boolean; moved: boolean; lx: number; ly: number }>({
+    active: false,
+    moved: false,
+    lx: 0,
+    ly: 0,
+  });
+  const pinchDistRef = useRef<number | null>(null);
+  const hoveredIdRef = useRef<string | null>(null);
+
+  const [filter, setFilter] = useState<AtlasLayerFilter>('all');
+  const [selection, setSelection] = useState<AtlasSelection | null>(null);
+  const [zoomReadout, setZoomReadout] = useState<number>(DEFAULT_CAM.zoom);
+
+  const clampCam = useCallback((c: AtlasCamera): AtlasCamera => {
+    const bound = blueprint.halfSize * 0.92;
+    return {
+      x: Math.max(-bound, Math.min(bound, c.x)),
+      z: Math.max(-bound, Math.min(bound, c.z)),
+      zoom: Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, c.zoom)),
+    };
+  }, [blueprint.halfSize]);
+
+  const startFlyTo = useCallback((x: number, z: number, zoom: number, duration = 420) => {
+    const target = clampCam({ x, z, zoom });
+    velRef.current = { vx: 0, vz: 0 };
+    flyRef.current = {
+      sx: camRef.current.x,
+      sz: camRef.current.z,
+      szoom: camRef.current.zoom,
+      tx: target.x,
+      tz: target.z,
+      tzoom: target.zoom,
+      start: performance.now(),
+      duration,
+    };
+  }, [clampCam]);
+
+  const jumpToContinent = useCallback((cont: ContinentDef) => {
+    startFlyTo(cont.labelPos.x, cont.labelPos.z, 1.55);
+    setSelection({ type: 'continent', data: cont });
+  }, [startFlyTo]);
+
+  const zoomBy = useCallback((factor: number) => {
+    const cur = flyRef.current ? { x: flyRef.current.tx, z: flyRef.current.tz, zoom: flyRef.current.tzoom } : camRef.current;
+    startFlyTo(cur.x, cur.z, cur.zoom * factor, 240);
+  }, [startFlyTo]);
+
+  const resetView = useCallback(() => {
+    startFlyTo(DEFAULT_CAM.x, DEFAULT_CAM.z, DEFAULT_CAM.zoom);
+  }, [startFlyTo]);
+
+  const handleToggleWaypoint = useCallback((wp: ActiveWaypoint) => {
+    const isSame = activeWaypoint && Math.abs(activeWaypoint.x - wp.x) < 1 && Math.abs(activeWaypoint.z - wp.z) < 1;
+    setActiveWaypoint(isSame ? null : wp);
+  }, [activeWaypoint, setActiveWaypoint]);
+
+  const handleDevTeleport = useCallback((x: number, z: number) => {
+    const dev = (window as unknown as { __oddbitDev?: { teleport?: (x: number, z: number) => void } }).__oddbitDev;
+    if (dev?.teleport) {
+      const safeX = Math.max(-220, Math.min(220, x));
+      const safeZ = Math.max(-220, Math.min(220, z));
+      dev.teleport(safeX, safeZ);
+      onClose();
+    }
+  }, [onClose]);
+
+  const currentSelectionId = selection ? selection.data.id : null;
 
   useEffect(() => {
+    const backdrop = backdropRef.current;
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!backdrop || !canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const w = canvas.width;
-    const h = canvas.height;
-    ctx.clearRect(0, 0, w, h);
+    const handleNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!canvas.contains(e.target as Node)) return;
+      flyRef.current = null;
+      velRef.current = { vx: 0, vz: 0 };
 
-    const terrainSpec = PLANET_REGISTRY[level.id]?.terrain;
-
-    // Compute world bounds from terrainSpec (preferred) or platforms
-    let minX = -10;
-    let maxX = 10;
-    let minZ = -10;
-    let maxZ = 10;
-    if (terrainSpec) {
-      const r = terrainSpec.playRadius + 10;
-      minX = -r;
-      maxX = r;
-      minZ = -r;
-      maxZ = r;
-    } else {
-      for (const p of (level.platforms ?? [])) {
-        minX = Math.min(minX, p.x - p.width * 0.5);
-        maxX = Math.max(maxX, p.x + p.width * 0.5);
-        minZ = Math.min(minZ, p.z - p.depth * 0.5);
-        maxZ = Math.max(maxZ, p.z + p.depth * 0.5);
-      }
-      const pad = 7;
-      minX -= pad;
-      maxX += pad;
-      minZ -= pad;
-      maxZ += pad;
-    }
-
-    const spanX = Math.max(1, maxX - minX);
-    const spanZ = Math.max(1, maxZ - minZ);
-    const scale = Math.min((w - 56) / spanX, (h - 56) / spanZ);
-    const offsetX = w * 0.5 - (minX + spanX * 0.5) * scale;
-    const offsetZ = h * 0.5 - (minZ + spanZ * 0.5) * scale;
-
-    const wx = (x: number) => offsetX + x * scale;
-    const wz = (z: number) => offsetZ + z * scale;
-
-    // Soft ocean/sky slate backdrop
-    const bg = ctx.createRadialGradient(w * 0.5, h * 0.5, 20, w * 0.5, h * 0.5, w * 0.62);
-    bg.addColorStop(0, '#1e2c36');
-    bg.addColorStop(1, '#121b22');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
-
-    // Subtle cartography grid
-    ctx.strokeStyle = 'rgba(255, 248, 232, 0.045)';
-    ctx.lineWidth = 1;
-    const gridStep = 40;
-    for (let gx = 0; gx < w; gx += gridStep) {
-      ctx.beginPath();
-      ctx.moveTo(gx, 0);
-      ctx.lineTo(gx, h);
-      ctx.stroke();
-    }
-    for (let gz = 0; gz < h; gz += gridStep) {
-      ctx.beginPath();
-      ctx.moveTo(0, gz);
-      ctx.lineTo(w, gz);
-      ctx.stroke();
-    }
-
-    const fullyExplored = Boolean(level.fullyExplored);
-
-    // Helper: check if a world point is inside an explored cell
-    const isExplored = (x: number, z: number): boolean => {
-      if (fullyExplored) return true;
-      const cx = Math.round(x / CELL_SIZE);
-      const cz = Math.round(z / CELL_SIZE);
-      for (let dx = -1; dx <= 1; dx++) {
-        for (let dz = -1; dz <= 1; dz++) {
-          if (exploredSet.has(`${cx + dx},${cz + dz}`)) return true;
-        }
-      }
-      return false;
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const cur = camRef.current;
+      const baseScale = getBaseScale(blueprint, rect.width, rect.height);
+      const oldS = baseScale * cur.zoom;
+      const wx = cur.x + (sx - rect.width * 0.5) / oldS;
+      const wz = cur.z + (sy - rect.height * 0.5) / oldS;
+      const zoomFactor = e.ctrlKey ? Math.exp(-e.deltaY * 0.01) : e.deltaY < 0 ? 1.15 : 0.87;
+      const nextZoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, cur.zoom * zoomFactor));
+      const newS = baseScale * nextZoom;
+      camRef.current = clampCam({
+        x: wx - (sx - rect.width * 0.5) / newS,
+        z: wz - (sy - rect.height * 0.5) / newS,
+        zoom: nextZoom,
+      });
     };
 
-    // Helper: draw the full planet map (continuous terrain or discrete platforms)
-    const drawFullTerrain = () => {
-      if (terrainSpec) {
-        const bound = Math.ceil(terrainSpec.playRadius + 8);
-        const sampleStep = Math.max(4, Math.round(terrainSpec.playRadius / 32));
-        for (let gx = -bound; gx <= bound; gx += sampleStep) {
-          for (let gz = -bound; gz <= bound; gz += sampleStep) {
-            const y = terrainSpec.getHeight(gx, gz);
-            ctx.fillStyle = terrainSpec.getMapColor(gx, gz, y);
-            const s = sampleStep * scale + 0.9;
-            ctx.fillRect(wx(gx) - s * 0.5, wz(gz) - s * 0.5, s, s);
-          }
-        }
-      } else {
-        for (const p of (level.platforms ?? [])) {
-          const x = wx(p.x - p.width * 0.5);
-          const z = wz(p.z - p.depth * 0.5);
-          const pw = p.width * scale;
-          const pz = p.depth * scale;
-          ctx.fillStyle = p.y > 0.7 ? '#7da672' : '#6c9966';
-          ctx.strokeStyle = '#d9ccb2';
-          ctx.lineWidth = 2.5;
-          ctx.beginPath();
-          ctx.roundRect(x, z, pw, pz, 8);
-          ctx.fill();
-          ctx.stroke();
-
-          ctx.fillStyle = 'rgba(218, 206, 182, 0.22)';
-          ctx.beginPath();
-          ctx.roundRect(x + 6, z + 6, Math.max(2, pw - 12), Math.max(2, pz - 12), 5);
-          ctx.fill();
-        }
-      }
+    const blockZoom = (e: Event) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    const handleTouchPrevent = (e: TouchEvent) => {
+      if (e.touches.length >= 2) e.preventDefault();
     };
 
-    // 1. Draw the ENTIRE map, then gently dim it so unexplored areas stay visible but darker
-    drawFullTerrain();
-    if (level.bridges) {
-      ctx.strokeStyle = 'rgba(140, 152, 158, 0.55)';
-      ctx.lineWidth = Math.max(4, 1.5 * scale);
-      ctx.lineCap = 'round';
-      for (const b of level.bridges) {
-        ctx.beginPath();
-        ctx.moveTo(wx(b.from.x), wz(b.from.z));
-        ctx.lineTo(wx(b.to.x), wz(b.to.z));
-        ctx.stroke();
+    backdrop.addEventListener('wheel', handleNativeWheel, { passive: false });
+    backdrop.addEventListener('touchmove', handleTouchPrevent, { passive: false });
+    backdrop.addEventListener('gesturestart', blockZoom, { passive: false });
+    backdrop.addEventListener('gesturechange', blockZoom, { passive: false });
+
+    let raf = 0;
+    let lastZoomUi = 0;
+    const resize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const nw = Math.max(1, Math.round(rect.width * dpr));
+      const nh = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== nw || canvas.height !== nh) {
+        canvas.width = nw;
+        canvas.height = nh;
       }
-    }
-    if (!fullyExplored) {
-      ctx.fillStyle = 'rgba(12, 20, 28, 0.54)';
-      ctx.fillRect(0, 0, w, h);
+    };
+    resize();
+    window.addEventListener('resize', resize);
 
-      // 2. Clip to explored cells and paint the BRIGHT, crisp explored terrain on top!
-      ctx.save();
-      ctx.beginPath();
-      for (const key of exploredSet) {
-        const [cxStr, czStr] = key.split(',');
-        const cx = Number(cxStr) * CELL_SIZE;
-        const cz = Number(czStr) * CELL_SIZE;
-        ctx.moveTo(wx(cx) + 14.5 * scale, wz(cz));
-        ctx.arc(wx(cx), wz(cz), 14.5 * scale, 0, Math.PI * 2);
+    const frame = (now: number) => {
+      const fly = flyRef.current;
+      if (fly) {
+        const t = Math.min(1, (now - fly.start) / fly.duration);
+        const ease = 1 - Math.pow(1 - t, 3); // cubic ease-out
+        camRef.current = {
+          x: fly.sx + (fly.tx - fly.sx) * ease,
+          z: fly.sz + (fly.tz - fly.sz) * ease,
+          zoom: fly.szoom + (fly.tzoom - fly.szoom) * ease,
+        };
+        if (t >= 1) flyRef.current = null;
+      } else if (!dragRef.current.active) {
+        const v = velRef.current;
+        if (Math.abs(v.vx) > 0.08 || Math.abs(v.vz) > 0.08) {
+          camRef.current = clampCam({
+            x: camRef.current.x + v.vx,
+            z: camRef.current.z + v.vz,
+            zoom: camRef.current.zoom,
+          });
+          v.vx *= 0.88;
+          v.vz *= 0.88;
+        }
       }
-      ctx.clip();
-      drawFullTerrain();
-      ctx.fillStyle = 'rgba(255, 250, 232, 0.08)';
-      ctx.fillRect(0, 0, w, h);
-    } else {
+
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = canvas.width / dpr;
+      const h = canvas.height / dpr;
       ctx.save();
-    }
-
-    // Detailed wooden bridges
-    if (level.bridges) {
-      for (const b of level.bridges) {
-        ctx.strokeStyle = '#a77b51';
-        ctx.lineWidth = Math.max(6, (b.width ?? 2) * scale * 0.85);
-        ctx.lineCap = 'butt';
-        ctx.beginPath();
-        ctx.moveTo(wx(b.from.x), wz(b.from.z));
-        ctx.lineTo(wx(b.to.x), wz(b.to.z));
-        ctx.stroke();
-
-        ctx.strokeStyle = '#d4b48c';
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(wx(b.from.x), wz(b.from.z));
-        ctx.lineTo(wx(b.to.x), wz(b.to.z));
-        ctx.stroke();
-      }
-    }
-
-    // Subtle tree dots inside explored region
-    for (const prop of level.props) {
-      if (prop.type !== 'tree') continue;
-      ctx.fillStyle = '#3f6e49';
-      ctx.beginPath();
-      ctx.arc(wx(prop.x), wz(prop.z), Math.max(3.5, 0.85 * scale), 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    ctx.restore();
-
-    // 3. Landmarks (full bright label when explored, subtle '?' marker when muted)
-    const landmarks = level.landmarks ?? [];
-    for (const lm of landmarks) {
-      const lx = wx(lm.x);
-      const lz = wz(lm.z);
-      const seen = isExplored(lm.x, lm.z) || exploredSet.has(toCellKey(lm.x, lm.z));
-
-      const color =
-        lm.kind === 'ship'
-          ? '#2ee6d6'
-          : lm.kind === 'npc'
-            ? '#f5b963'
-            : lm.kind === 'overlook'
-              ? '#e88a6f'
-              : lm.kind === 'house'
-                ? '#d9a760'
-                : '#e8e4da';
-
-      ctx.save();
-      ctx.globalAlpha = seen ? 1.0 : 0.45;
-      ctx.fillStyle = color;
-      ctx.strokeStyle = '#121b22';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(lx, lz, lm.kind === 'ship' || lm.kind === 'npc' ? 6.5 : 5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.font = '600 11px Inter, system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillStyle = 'rgba(18, 27, 34, 0.82)';
-      ctx.fillText(lm.label, lx + 1, lz - 10);
-      ctx.fillStyle = '#f5efe6';
-      ctx.fillText(lm.label, lx, lz - 11);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      renderAtlas(ctx, w, h, {
+        blueprint,
+        camera: camRef.current,
+        time: now * 0.001,
+        playerX,
+        playerZ,
+        playerYaw,
+        filter,
+        hoveredId: hoveredIdRef.current,
+        selectedId: currentSelectionId,
+        activeWaypoint,
+      });
       ctx.restore();
-    }
 
-    // 4. Player position + facing arrow
-    const px = wx(playerX);
-    const pz = wz(playerZ);
-    ctx.save();
-    ctx.translate(px, pz);
-    // Align arrow with Three.js yaw (0 = +Z down on map, Math.PI = -Z up on map)
-    ctx.rotate(-playerYaw);
-    ctx.fillStyle = '#2ee6d6';
-    ctx.strokeStyle = '#0d1520';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(0, 9);
-    ctx.lineTo(-6, -6);
-    ctx.lineTo(0, -2.5);
-    ctx.lineTo(6, -6);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }, [level, playerX, playerZ, playerYaw, exploredSet]);
+      if (now - lastZoomUi > 110) {
+        lastZoomUi = now;
+        setZoomReadout(camRef.current.zoom);
+      }
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize', resize);
+      backdrop.removeEventListener('wheel', handleNativeWheel);
+      backdrop.removeEventListener('touchmove', handleTouchPrevent);
+      backdrop.removeEventListener('gesturestart', blockZoom);
+      backdrop.removeEventListener('gesturechange', blockZoom);
+    };
+  }, [blueprint, clampCam, playerX, playerZ, playerYaw, filter, currentSelectionId, activeWaypoint]);
+
+  const getLocalPos = (clientX: number, clientY: number) => {
+    const rect = canvasRef.current?.getBoundingClientRect();
+    if (!rect) return { sx: 0, sy: 0, w: 1, h: 1 };
+    return { sx: clientX - rect.left, sy: clientY - rect.top, w: rect.width, h: rect.height };
+  };
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    flyRef.current = null;
+    velRef.current = { vx: 0, vz: 0 };
+    dragRef.current = { active: true, moved: false, lx: e.clientX, ly: e.clientY };
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const { sx, sy, w, h } = getLocalPos(e.clientX, e.clientY);
+    if (dragRef.current.active) {
+      const dx = e.clientX - dragRef.current.lx;
+      const dy = e.clientY - dragRef.current.ly;
+      if (Math.hypot(dx, dy) > 5) dragRef.current.moved = true;
+      dragRef.current.lx = e.clientX;
+      dragRef.current.ly = e.clientY;
+      const s = getBaseScale(blueprint, w, h) * camRef.current.zoom;
+      const stepX = -dx / s;
+      const stepZ = -dy / s;
+      camRef.current = clampCam({
+        x: camRef.current.x + stepX,
+        z: camRef.current.z + stepZ,
+        zoom: camRef.current.zoom,
+      });
+      velRef.current = { vx: stepX, vz: stepZ };
+      return;
+    }
+    const hit = pickAtlasTarget(
+      { blueprint, camera: camRef.current, time: 0, playerX, playerZ, playerYaw, filter, hoveredId: null, selectedId: null, activeWaypoint },
+      sx, sy, w, h,
+    );
+    hoveredIdRef.current = hit ? hit.data.id : null;
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const wasMoved = dragRef.current.moved;
+    dragRef.current.active = false;
+    if (!wasMoved) {
+      const { sx, sy, w, h } = getLocalPos(e.clientX, e.clientY);
+      const hit = pickAtlasTarget(
+        { blueprint, camera: camRef.current, time: 0, playerX, playerZ, playerYaw, filter, hoveredId: null, selectedId: null, activeWaypoint },
+        sx, sy, w, h,
+      );
+      setSelection(hit);
+    }
+  };
+
+  const handleDoubleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const { sx, sy, w, h } = getLocalPos(e.clientX, e.clientY);
+    const world = screenToWorld(sx, sy, camRef.current, w, h, getBaseScale(blueprint, w, h));
+    startFlyTo(world.x, world.z, Math.min(MAX_ZOOM, camRef.current.zoom * 1.75), 360);
+  };
+
+  const handleTouchMove = (e: React.TouchEvent<HTMLCanvasElement>) => {
+    if (e.touches.length === 2) {
+      flyRef.current = null;
+      const dist = Math.hypot(
+        e.touches[0].clientX - e.touches[1].clientX,
+        e.touches[0].clientY - e.touches[1].clientY,
+      );
+      if (pinchDistRef.current) {
+        camRef.current = clampCam({ ...camRef.current, zoom: camRef.current.zoom * (dist / pinchDistRef.current) });
+      }
+      pinchDistRef.current = dist;
+    }
+  };
+
+  const tierLabel = zoomReadout >= 2.6 ? 'Street & Building View' : zoomReadout >= 1.35 ? 'Sector View' : 'World Overview';
 
   return (
-    <div
-      className="modal-backdrop"
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 80,
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        background: 'rgba(10, 16, 22, 0.62)',
-        backdropFilter: 'blur(8px)',
-        pointerEvents: 'auto',
-      }}
-      onClick={onClose}
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          width: 'min(92vw, 680px)',
-          borderRadius: 20,
-          background: 'rgba(20, 29, 37, 0.94)',
-          border: '1px solid rgba(255, 245, 226, 0.16)',
-          boxShadow: '0 24px 60px rgba(0, 0, 0, 0.45)',
-          padding: 18,
-          color: '#f5efe6',
-        }}
-      >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            marginBottom: 12,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Compass size={18} color="#2ee6d6" />
+    <div ref={backdropRef} className="atlas-backdrop" onClick={onClose}>
+      <div className="atlas-shell" onClick={(e) => e.stopPropagation()}>
+        <div className="atlas-topbar">
+          <div className="atlas-title-group">
+            <span className="atlas-compass-badge"><Compass size={18} /></span>
             <div>
-              <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: '0.02em' }}>
-                {level.name} — Planet Map
-              </div>
-              <div style={{ fontSize: 12, opacity: 0.72 }}>
-                {exploredPercent}% Explored · Explored areas appear brighter
+              <h2>{blueprint.name} World Atlas</h2>
+              <div className="atlas-subtitle">
+                {level.name} · {exploredPercent}% Explored · {tierLabel} ({zoomReadout.toFixed(1)}×)
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            className="hud-btn"
-            onClick={onClose}
-            aria-label="Close Map"
-          >
-            <X size={15} />
-            Close (M)
+          <div className="atlas-chip-row">
+            {blueprint.continents.map((c) => (
+              <button
+                key={c.id}
+                type="button"
+                className={`atlas-chip ${selection?.data.id === c.id ? 'active' : ''}`}
+                style={{ '--chip-accent': c.accentColor } as React.CSSProperties}
+                onClick={() => jumpToContinent(c)}
+              >
+                {c.name}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="atlas-close-btn" onClick={onClose} aria-label="Close Atlas">
+            <X size={15} /> Close (M)
           </button>
         </div>
 
-        <canvas
-          ref={canvasRef}
-          width={640}
-          height={420}
-          style={{
-            width: '100%',
-            height: 'auto',
-            display: 'block',
-            borderRadius: 12,
-            border: '1px solid rgba(255, 245, 226, 0.12)',
-          }}
-        />
+        <div className="atlas-stage">
+          <canvas
+            ref={canvasRef}
+            className="atlas-canvas"
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={() => { dragRef.current.active = false; }}
+            onDoubleClick={handleDoubleClick}
+            onTouchMove={handleTouchMove}
+            onTouchEnd={() => { pinchDistRef.current = null; }}
+          />
 
-        <div
-          style={{
-            display: 'flex',
-            gap: 16,
-            marginTop: 10,
-            fontSize: 12,
-            opacity: 0.8,
-            flexWrap: 'wrap',
-          }}
-        >
-          <span>
-            <strong style={{ color: '#2ee6d6' }}>●</strong> Spaceship / You
-          </span>
-          <span>
-            <strong style={{ color: '#f5b963' }}>●</strong> NPC
-          </span>
-          <span>
-            <strong style={{ color: '#d9a760' }}>●</strong> Village
-          </span>
-          <span>
-            <strong style={{ color: '#e88a6f' }}>●</strong> Overlook
-          </span>
-          <span style={{ opacity: 0.55 }}>● Unexplored</span>
+          <div className="atlas-zoom-controls">
+            <button type="button" className="atlas-round-btn" onClick={() => zoomBy(1.35)} aria-label="Zoom in"><Plus size={16} /></button>
+            <button type="button" className="atlas-round-btn" onClick={() => zoomBy(0.74)} aria-label="Zoom out"><Minus size={16} /></button>
+            <button type="button" className="atlas-round-btn" onClick={resetView} aria-label="Reset view"><RotateCcw size={15} /></button>
+          </div>
+
+          <div className="atlas-legend">
+            {FILTERS.map((f) => (
+              <button
+                key={f.id}
+                type="button"
+                className={`atlas-filter-pill ${filter === f.id ? 'active' : ''}`}
+                onClick={() => setFilter(f.id)}
+              >
+                <span className="atlas-dot" style={{ background: f.dot }} />
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          {selection && (
+            <AtlasInspector
+              selection={selection}
+              activeWaypoint={activeWaypoint}
+              onClose={() => setSelection(null)}
+              onFlyHere={(x, z, zoom) => startFlyTo(x, z, zoom)}
+              onToggleWaypoint={handleToggleWaypoint}
+              onDevTeleport={handleDevTeleport}
+            />
+          )}
         </div>
       </div>
     </div>

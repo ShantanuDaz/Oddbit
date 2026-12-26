@@ -2,10 +2,9 @@ import type * as THREE from 'three';
 import type { LevelDefinition } from '../../core/types';
 import type { LevelHooks, LoadedLevel } from '../world/LoreTablet';
 import type { PlanetTerrainSpec } from '../world/PlanetTerrain';
-import { homePlanetConfig } from './home-planet/planet.config';
 import { homePlanetHooks } from './home-planet/planet.hooks';
-import { solterraTerrainSpec } from './home-planet/planet.terrain';
-import { buildSolterraPlanet } from './home-planet/planet.builder';
+import { buildSolterraE1, solterraE1Config } from './solterra/solterra.builder';
+import { e1TerrainSpec } from './solterra/sectors/e1-sol-downtown/terrain';
 
 export interface PlanetEntry {
   id: string;
@@ -18,9 +17,9 @@ export interface PlanetEntry {
 export const PLANET_REGISTRY: Record<string, PlanetEntry> = {
   '00_home_planet': {
     id: '00_home_planet',
-    config: homePlanetConfig,
+    config: solterraE1Config,
     hooks: homePlanetHooks,
-    terrain: solterraTerrainSpec,
-    build: buildSolterraPlanet,
+    terrain: e1TerrainSpec,
+    build: buildSolterraE1,
   },
 };
