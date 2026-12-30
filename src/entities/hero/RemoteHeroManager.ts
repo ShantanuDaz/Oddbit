@@ -3,13 +3,8 @@ import type { SoundSynth } from '../../audio/SoundSynth';
 import type { CombatVFXPool } from '../../combat/CombatVFXPool';
 import { combatVisualConfig } from '../../combat/combatVisualConfig';
 import type { ParticleSystem } from '../../graphics/ParticleSystem';
-import {
-  codeToInteriorId,
-  type DecodedMove,
-  type DecodedShot,
-  type DecodedSword,
-} from '../../network/BinaryProtocol';
-import type { PeerMeta } from '../../network/CoopProtocol';
+import { codeToInteriorId, type PlayerStateRecord } from '../../network/BinaryProtocol';
+import type { CombatEventPayload, PeerMeta } from '../../network/CoopProtocol';
 import type { EmoteKind } from '../../state/useGameStore';
 import type { HeroAppearance } from './HeroAppearance';
 import { buildJetpackGroup, type JetpackRig } from './HeroJetpack';
@@ -36,10 +31,15 @@ interface RemotePeerActor {
   targetX: number;
   targetY: number;
   targetZ: number;
+  targetVx: number;
+  targetVz: number;
   targetYaw: number;
+  lastUpdateMs: number;
+  hasSnapshot: boolean;
   speed: number;
   grounded: boolean;
   isJetpacking: boolean;
+  isSliding: boolean;
   weapon: 'gun' | 'sword';
   interiorId: string | null;
   dropInTimer: number;
@@ -48,6 +48,7 @@ interface RemotePeerActor {
   walkPhase: number;
   idlePhase: number;
   emote: EmoteKind | null;
+  emoteSeq: number;
   emoteTimer: number;
   attackTimer: number;
   attackKind: 'none' | 'sword' | 'gun';
@@ -59,6 +60,8 @@ const DROP_IN_DURATION = 1.2;
 const DROP_IN_HEIGHT = 18;
 const DROP_IN_OFFSET = 4;
 const MAX_REMOTE_RAY_DIST = 85;
+const MAX_EXTRAPOLATE_S = 0.12; // cap dead-reckoning at 120ms so disconnected peers don't fly off
+const SNAP_DIST_SQ = 36; // > 6m snaps immediately (teleport/respawn/interior entry)
 
 function buildNameplateSprite(
   displayName: string,
@@ -92,10 +95,7 @@ function buildNameplateSprite(
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   const material = new THREE.SpriteMaterial({
-    map: texture,
-    transparent: true,
-    depthTest: true,
-    depthWrite: false,
+    map: texture, transparent: true, depthTest: true, depthWrite: false,
   });
   const sprite = new THREE.Sprite(material);
   sprite.scale.set(2.1, 0.525, 1);
@@ -111,8 +111,8 @@ function lerpAngle(current: number, target: number, alpha: number): number {
 }
 
 /**
- * Renders live customized remote `HeroRig`s with equipped weapons, 3-hit sword slash VFX,
- * raycasted Space Gun bolts/sparks, distance-attenuated SFX, Jetpack drop-ins & emotes.
+ * Renders live customized remote `HeroRig`s with velocity-assisted smooth interpolation,
+ * equipped weapons, 3-hit sword slash VFX, raycasted Space Gun bolts & Jetpack drop-ins.
  */
 export class RemoteHeroManager {
   public readonly group = new THREE.Group();
@@ -164,11 +164,12 @@ export class RemoteHeroManager {
       appearance: peer.heroAppearance, root, rig, jetpack, weapons,
       nameplate: sprite, nameplateTex: texture, nameplateMat: material,
       x: landX, y: startY, z: landZ, yaw: 0,
-      targetX: landX, targetY: hostY, targetZ: landZ, targetYaw: 0,
-      speed: 0, grounded: !isDropIn, isJetpacking: isDropIn, weapon: 'sword',
+      targetX: landX, targetY: hostY, targetZ: landZ, targetVx: 0, targetVz: 0, targetYaw: 0,
+      lastUpdateMs: performance.now(), hasSnapshot: false,
+      speed: 0, grounded: !isDropIn, isJetpacking: isDropIn, isSliding: false, weapon: 'sword',
       interiorId: peer.interiorId, dropInTimer: isDropIn ? DROP_IN_DURATION : 0,
       dropInStartY: startY, dropInTargetY: hostY, walkPhase: 0,
-      idlePhase: Math.random() * Math.PI * 2, emote: null, emoteTimer: 0,
+      idlePhase: Math.random() * Math.PI * 2, emote: null, emoteSeq: 0, emoteTimer: 0,
       attackTimer: 0, attackKind: 'none', swordCombo: 0, focusedTimer: 0,
     };
     this.actorsById.set(peer.playerId, actor);
@@ -220,98 +221,113 @@ export class RemoteHeroManager {
     }
   }
 
-  public applyMove(move: DecodedMove): void {
-    const actor = this.actorsBySlot.get(move.slot);
+  public applyStateRecord(rec: PlayerStateRecord): void {
+    const actor = this.actorsBySlot.get(rec.slot);
     if (!actor) return;
-    actor.targetX = move.x;
-    actor.targetY = move.y;
-    actor.targetZ = move.z;
-    actor.targetYaw = move.yaw;
-    actor.speed = move.speed;
-    actor.grounded = move.grounded;
-    actor.isJetpacking = move.isJetpacking;
-    actor.weapon = move.weapon;
-    actor.interiorId = codeToInteriorId(move.interiorCode);
-    if (move.emote && actor.emote !== move.emote) {
-      actor.emote = move.emote;
+
+    const nextInterior = codeToInteriorId(rec.interiorCode);
+    const dx = rec.x - actor.x;
+    const dy = rec.y - actor.y;
+    const dz = rec.z - actor.z;
+    const distSq = dx * dx + dy * dy + dz * dz;
+    if (!actor.hasSnapshot || distSq > SNAP_DIST_SQ || nextInterior !== actor.interiorId) {
+      actor.x = rec.x;
+      actor.y = rec.y;
+      actor.z = rec.z;
+      actor.yaw = rec.yaw;
+      actor.dropInTimer = 0;
+    }
+
+    actor.hasSnapshot = true;
+    actor.targetX = rec.x;
+    actor.targetY = rec.y;
+    actor.targetZ = rec.z;
+    actor.targetVx = rec.vx;
+    actor.targetVz = rec.vz;
+    actor.targetYaw = rec.yaw;
+    actor.lastUpdateMs = performance.now();
+    actor.speed = Math.hypot(rec.vx, rec.vz);
+    actor.grounded = rec.grounded;
+    actor.isJetpacking = rec.isJetpacking;
+    actor.isSliding = rec.isSliding;
+    actor.weapon = rec.weapon;
+    actor.interiorId = nextInterior;
+    if (rec.emote && rec.emoteSeq !== actor.emoteSeq) {
+      actor.emote = rec.emote;
+      actor.emoteSeq = rec.emoteSeq;
       actor.emoteTimer = 1.1;
     }
   }
 
-  public applySword(
-    sword: DecodedSword,
-    vfx: CombatVFXPool,
-    audio: SoundSynth,
-    listenerPos: { x: number; y: number; z: number },
-    localInteriorId: string | null,
-  ): void {
-    const actor = this.actorsBySlot.get(sword.slot);
-    if (!actor || actor.interiorId !== localInteriorId) return;
-    actor.targetYaw = sword.yaw;
-    actor.yaw = sword.yaw;
-    actor.weapon = 'sword';
-    actor.attackKind = 'sword';
-    actor.swordCombo = sword.comboStep;
-    actor.attackTimer = 0.28;
-    actor.focusedTimer = 0.45;
-    vfx.spawnSlashRibbon(actor.x, actor.y, actor.z, sword.yaw, sword.comboStep);
-    const dx = listenerPos.x - actor.x;
-    const dy = listenerPos.y - actor.y;
-    const dz = listenerPos.z - actor.z;
-    if (dx * dx + dy * dy + dz * dz < 900) {
-      audio.playDodge();
-    }
-  }
-
-  public applyShot(
-    shot: DecodedShot,
+  public applyCombatEvent(
+    event: CombatEventPayload,
     vfx: CombatVFXPool,
     audio: SoundSynth,
     listenerPos: { x: number; y: number; z: number },
     platformMeshes: THREE.Object3D[],
     localInteriorId: string | null,
   ): void {
-    const actor = this.actorsBySlot.get(shot.slot);
+    const slot = event.slot;
+    if (slot === undefined) return;
+    const actor = this.actorsBySlot.get(slot);
     if (!actor || actor.interiorId !== localInteriorId) return;
-    actor.weapon = 'gun';
-    actor.attackKind = 'gun';
-    actor.attackTimer = 0.16;
-    actor.focusedTimer = 0.4;
 
-    this.scratchOrigin.set(shot.ox, shot.oy, shot.oz);
-    this.scratchDir.set(shot.dx, shot.dy, shot.dz).normalize();
-    this.raycaster.set(this.scratchOrigin, this.scratchDir);
-    this.raycaster.far = MAX_REMOTE_RAY_DIST;
-    const hits = platformMeshes.length > 0 ? this.raycaster.intersectObjects(platformMeshes, true) : [];
-    const didHit = hits.length > 0;
-    const dist = didHit ? hits[0].distance : MAX_REMOTE_RAY_DIST;
-    const ex = this.scratchOrigin.x + this.scratchDir.x * dist;
-    const ey = this.scratchOrigin.y + this.scratchDir.y * dist;
-    const ez = this.scratchOrigin.z + this.scratchDir.z * dist;
-    if (didHit && hits[0].face) {
-      this.scratchNormal.copy(hits[0].face.normal);
-    } else {
-      this.scratchNormal.set(-this.scratchDir.x, -this.scratchDir.y, -this.scratchDir.z);
+    if (event.kind === 'sword') {
+      const yaw = event.yaw ?? actor.yaw;
+      const combo = event.comboStep ?? 0;
+      actor.targetYaw = yaw;
+      actor.yaw = yaw;
+      actor.weapon = 'sword';
+      actor.attackKind = 'sword';
+      actor.swordCombo = combo;
+      actor.attackTimer = 0.28;
+      actor.focusedTimer = 0.45;
+      vfx.spawnSlashRibbon(actor.x, actor.y, actor.z, yaw, combo);
+      const dx = listenerPos.x - actor.x;
+      const dy = listenerPos.y - actor.y;
+      const dz = listenerPos.z - actor.z;
+      if (dx * dx + dy * dy + dz * dz < 900) audio.playDodge();
+      return;
     }
-    const color = combatVisualConfig.laser.haloColor;
-    vfx.spawnMuzzleFlash(this.scratchOrigin, this.scratchDir, color);
-    vfx.spawnBolt(
-      this.scratchOrigin.x, this.scratchOrigin.y, this.scratchOrigin.z,
-      ex, ey, ez, this.scratchNormal, didHit, color,
-      (impactPos, impactNormal, _dx, _dy, cHex, hitSurface) => {
-        if (hitSurface) vfx.spawnImpactRingAndScorch(impactPos, impactNormal, cHex);
-      },
-    );
-    const ldx = listenerPos.x - actor.x;
-    const ldy = listenerPos.y - actor.y;
-    const ldz = listenerPos.z - actor.z;
-    if (ldx * ldx + ldy * ldy + ldz * ldz < 1600) {
-      audio.playBlasterShot();
+
+    if (event.origin && event.dir) {
+      actor.weapon = 'gun';
+      actor.attackKind = 'gun';
+      actor.attackTimer = 0.16;
+      actor.focusedTimer = 0.4;
+      this.scratchOrigin.set(event.origin.x, event.origin.y, event.origin.z);
+      this.scratchDir.set(event.dir.x, event.dir.y, event.dir.z).normalize();
+      this.raycaster.set(this.scratchOrigin, this.scratchDir);
+      this.raycaster.far = MAX_REMOTE_RAY_DIST;
+      const hits = platformMeshes.length > 0 ? this.raycaster.intersectObjects(platformMeshes, true) : [];
+      const didHit = hits.length > 0;
+      const dist = didHit ? hits[0].distance : MAX_REMOTE_RAY_DIST;
+      const ex = this.scratchOrigin.x + this.scratchDir.x * dist;
+      const ey = this.scratchOrigin.y + this.scratchDir.y * dist;
+      const ez = this.scratchOrigin.z + this.scratchDir.z * dist;
+      if (didHit && hits[0].face) this.scratchNormal.copy(hits[0].face.normal);
+      else this.scratchNormal.set(-this.scratchDir.x, -this.scratchDir.y, -this.scratchDir.z);
+      const color = combatVisualConfig.laser.haloColor;
+      vfx.spawnMuzzleFlash(this.scratchOrigin, this.scratchDir, color);
+      vfx.spawnBolt(
+        this.scratchOrigin.x, this.scratchOrigin.y, this.scratchOrigin.z,
+        ex, ey, ez, this.scratchNormal, didHit, color,
+        (impactPos, impactNormal, _dx, _dy, cHex, hitSurface) => {
+          if (hitSurface) vfx.spawnImpactRingAndScorch(impactPos, impactNormal, cHex);
+        },
+      );
+      const ldx = listenerPos.x - actor.x;
+      const ldy = listenerPos.y - actor.y;
+      const ldz = listenerPos.z - actor.z;
+      if (ldx * ldx + ldy * ldy + ldz * ldz < 1600) audio.playBlasterShot();
     }
   }
 
   public update(dt: number, localInteriorId: string | null, particles: ParticleSystem): void {
-    const lerpAlpha = 1 - Math.exp(-14 * dt);
+    const posAlpha = 1 - Math.exp(-18 * dt);
+    const yawAlpha = 1 - Math.exp(-16 * dt);
+    const nowMs = performance.now();
+
     for (const actor of this.actorsById.values()) {
       const sameRoom = actor.interiorId === localInteriorId;
       actor.root.visible = sameRoom;
@@ -321,8 +337,8 @@ export class RemoteHeroManager {
         actor.dropInTimer = Math.max(0, actor.dropInTimer - dt);
         const progress = 1 - actor.dropInTimer / DROP_IN_DURATION;
         const eased = 1 - Math.pow(1 - progress, 3);
-        actor.x += (actor.targetX - actor.x) * lerpAlpha;
-        actor.z += (actor.targetZ - actor.z) * lerpAlpha;
+        actor.x += (actor.targetX - actor.x) * posAlpha;
+        actor.z += (actor.targetZ - actor.z) * posAlpha;
         actor.y = actor.dropInStartY + (actor.dropInTargetY - actor.dropInStartY) * eased;
         actor.jetpack.leftFlame.visible = true;
         actor.jetpack.rightFlame.visible = true;
@@ -331,14 +347,17 @@ export class RemoteHeroManager {
           particles.spawnDustPuff(actor.x, actor.y, actor.z, 6);
         }
       } else {
-        actor.x += (actor.targetX - actor.x) * lerpAlpha;
-        actor.y += (actor.targetY - actor.y) * lerpAlpha;
-        actor.z += (actor.targetZ - actor.z) * lerpAlpha;
+        const extraT = Math.min(MAX_EXTRAPOLATE_S, Math.max(0, (nowMs - actor.lastUpdateMs) * 0.001));
+        const goalX = actor.targetX + actor.targetVx * extraT;
+        const goalZ = actor.targetZ + actor.targetVz * extraT;
+        actor.x += (goalX - actor.x) * posAlpha;
+        actor.y += (actor.targetY - actor.y) * posAlpha;
+        actor.z += (goalZ - actor.z) * posAlpha;
         actor.jetpack.leftFlame.visible = actor.isJetpacking;
         actor.jetpack.rightFlame.visible = actor.isJetpacking;
       }
 
-      actor.yaw = lerpAngle(actor.yaw, actor.targetYaw, lerpAlpha);
+      actor.yaw = lerpAngle(actor.yaw, actor.targetYaw, yawAlpha);
       actor.root.position.set(actor.x, actor.y, actor.z);
       actor.root.rotation.y = actor.yaw;
 
@@ -358,7 +377,7 @@ export class RemoteHeroManager {
       rig.rightArmPivot.rotation.z = 0;
       rig.bodyPivot.rotation.y = 0;
       rig.bodyPivot.position.y = 0.38 + (moving ? Math.abs(Math.sin(actor.walkPhase)) * 0.045 : Math.sin(actor.idlePhase) * 0.015);
-      rig.bodyPivot.rotation.x = actor.isJetpacking || actor.dropInTimer > 0 ? 0.22 : 0;
+      rig.bodyPivot.rotation.x = actor.isJetpacking || actor.dropInTimer > 0 ? 0.22 : (actor.isSliding ? -0.35 : 0);
 
       if (actor.attackTimer > 0) {
         actor.attackTimer = Math.max(0, actor.attackTimer - dt);
@@ -399,6 +418,18 @@ export class RemoteHeroManager {
       if (actor.focusedTimer > 0) actor.focusedTimer = Math.max(0, actor.focusedTimer - dt);
       rig.updateExpression(dt, actor.focusedTimer > 0 ? 'focused' : undefined);
     }
+  }
+
+  public getRemoteStates(): Array<{ slot: number; playerId: string; x: number; y: number; z: number; yaw: number; weapon: string; attackKind: string }> {
+    const out: Array<{ slot: number; playerId: string; x: number; y: number; z: number; yaw: number; weapon: string; attackKind: string }> = [];
+    for (const a of this.actorsById.values()) {
+      out.push({
+        slot: a.slot, playerId: a.playerId,
+        x: a.root.position.x, y: a.root.position.y, z: a.root.position.z,
+        yaw: a.root.rotation.y, weapon: a.weapon, attackKind: a.attackKind,
+      });
+    }
+    return out;
   }
 
   public clear(): void {

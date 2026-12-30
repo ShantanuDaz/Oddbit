@@ -329,7 +329,7 @@ export function HUDController({
               aria-label={`${1 + coopPeers.length} online — copy invite link`}
             >
               <span className={`hud-coop-dot ${coopStatus === 'reconnecting' ? 'reconnecting' : ''}`} />
-              <span>{1 + coopPeers.length} Online</span>
+              <span>{coopStatus === 'reconnecting' ? 'Reconnecting to Host…' : `${1 + coopPeers.length} Online`}</span>
             </button>
           )}
 

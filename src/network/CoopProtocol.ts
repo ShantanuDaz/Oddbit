@@ -1,13 +1,36 @@
 import type { HeroAppearance } from '../entities/hero/HeroAppearance';
+import type { EmoteKind } from '../state/useGameStore';
 import type { JourneyRecord, JourneyWorldState } from '../storage/OddbitDB';
+import type { WorldOrigin } from './BinaryProtocol';
 
 export const MAX_ROOM_PLAYERS = 5;
 export const ROOM_ID_PREFIX = 'oddbit-j-';
-export const GUEST_CONNECT_TIMEOUT_MS = 4500;
+export const GUEST_CONNECT_TIMEOUT_MS = 6500;
 export const HOST_RETRY_INTERVAL_MS = 6000;
 export const HOST_MAX_RETRIES = 5;
-export const SNAPSHOT_INTERVAL_MS = 50; // 20Hz active
-export const IDLE_HEARTBEAT_MS = 1000; // 1Hz idle gating
+
+// Pass 3.8 timing constants
+export const SNAPSHOT_TICK_MS = 33.33; // ~30 Hz
+export const KEYFRAME_INTERVAL_MS = 500; // full state self-heal
+export const KEEPALIVE_INTERVAL_MS = 420; // idle client keepalive
+export const JSON_FALLBACK_MOVE_INTERVAL_MS = 83; // 12 Hz fallback if fastDc unavailable
+export const HOST_BEACON_INTERVAL_MS = 2000;
+export const WATCHDOG_CHECK_INTERVAL_MS = 2000;
+export const HOST_SILENCE_TIMEOUT_MS = 10000;
+export const ICE_DISCONNECT_TIMEOUT_MS = 4000;
+export const MAX_RECONNECT_ATTEMPTS = 3;
+export const RECONNECT_BACKOFF_MS = 2000;
+
+// Host validation thresholds
+export const PICKUP_MAX_DIST = 4.5;
+export const SWORD_COOLDOWN_MS = 180;
+export const SHOT_COOLDOWN_MS = 90;
+
+export const ICE_SERVERS: RTCIceServer[] = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  { urls: 'stun:stun.cloudflare.com:3478' },
+];
 
 export interface PeerMeta {
   slot: number;
@@ -29,6 +52,36 @@ export interface JourneyMetaPayload {
   createdAt: number;
 }
 
+export interface CompactMovePayload {
+  slot?: number;
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vz: number;
+  yaw: number;
+  hp: number;
+  emote: EmoteKind | null;
+  emoteSeq: number;
+  grounded: boolean;
+  isJetpacking: boolean;
+  isSprinting: boolean;
+  weapon: 'sword' | 'gun';
+  interiorCode: number;
+  isDeadOrStunned: boolean;
+  skyRailLane: number;
+  isSliding: boolean;
+}
+
+export interface CombatEventPayload {
+  slot?: number;
+  kind: 'sword' | 'shot';
+  comboStep?: number;
+  yaw?: number;
+  origin?: { x: number; y: number; z: number };
+  dir?: { x: number; y: number; z: number };
+}
+
 export type CoopMessage =
   | {
       t: 'HELLO';
@@ -42,6 +95,9 @@ export type CoopMessage =
       journeyMeta: JourneyMetaPayload;
       worldState: JourneyWorldState;
       hostLocation: { interiorId: string | null; x: number; y: number; z: number };
+      origin: WorldOrigin;
+      planetId: string;
+      timeOfDay: number;
       peers: PeerMeta[];
     }
   | { t: 'ROOM_FULL' }
@@ -55,9 +111,31 @@ export type CoopMessage =
       heroAppearance: HeroAppearance;
     }
   | { t: 'WORLD_UPDATE'; worldState: Partial<JourneyWorldState> }
+  | {
+      t: 'HOST_BEACON';
+      planetId: string;
+      timeOfDay: number;
+      phase: string;
+      origin: WorldOrigin;
+      activeSlots: number[];
+    }
+  | { t: 'COMBAT_EVENT'; event: CombatEventPayload }
+  | { t: 'PICKUP_EVENT'; itemId: string; x: number; y: number; z: number }
+  | { t: 'PICKUP_REJECT'; itemId: string }
+  | { t: 'FALLBACK_MOVE'; seq: number; state: CompactMovePayload }
+  | { t: 'FALLBACK_SNAPSHOT'; hostSeq: number; states: CompactMovePayload[] }
   | { t: 'SKYRAIL_READY'; playerId: string; ready: boolean }
   | { t: 'SKYRAIL_START'; seed: number; startAt: number }
-  | { t: 'SKYRAIL_FINISH'; playerId: string; score: number; coins: number; distance: number };
+  | { t: 'SKYRAIL_FINISH'; playerId: string; score: number; coins: number; distance: number }
+  | {
+      t: 'SKYRAIL_MOVE_FB';
+      slot: number;
+      lane: number;
+      y: number;
+      distance: number;
+      flags: number;
+      coins: number;
+    };
 
 export function roomPeerIdFor(journeyId: string): string {
   return `${ROOM_ID_PREFIX}${journeyId}`;

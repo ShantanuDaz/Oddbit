@@ -92,13 +92,19 @@ export class Game {
     x: 0,
     y: 0,
     z: 0,
+    vx: 0,
+    vz: 0,
     yaw: 0,
     speed: 0,
+    hp: 5,
     grounded: true,
     isJetpacking: false,
     weapon: 'gun' as 'gun' | 'sword',
     isSprinting: false,
     interiorId: null as string | null,
+    isDeadOrStunned: false,
+    skyRailLane: 1,
+    isSliding: false,
   };
   private readonly handleAudioGesture = (): void => {
     this.audio.unlock();
@@ -134,27 +140,23 @@ export class Game {
       onPeerLeft: (playerId) => {
         this.remoteHeroes.removePeer(playerId);
       },
-      onMovePacket: (move) => {
-        this.remoteHeroes.applyMove(move);
+      onStateRecord: (record) => {
+        this.remoteHeroes.applyStateRecord(record);
       },
-      onSwordPacket: (sword) => {
-        this.remoteHeroes.applySword(
-          sword,
-          this.combatVfx,
-          this.audio,
-          this.hero.pos,
-          this.interiorLoader.getActiveInteriorId(),
-        );
-      },
-      onShotPacket: (shot) => {
-        this.remoteHeroes.applyShot(
-          shot,
+      onCombatEvent: (event) => {
+        this.remoteHeroes.applyCombatEvent(
+          event,
           this.combatVfx,
           this.audio,
           this.hero.pos,
           this.loadedLevel?.platformMeshes ?? [],
           this.interiorLoader.getActiveInteriorId(),
         );
+      },
+      onHostBeacon: (beacon) => {
+        if (Math.abs(this.engine.timeOfDay - beacon.timeOfDay) > 0.25) {
+          this.engine.timeOfDay = beacon.timeOfDay;
+        }
       },
       onAppearanceUpdate: (playerId, displayName, appearance) => {
         this.remoteHeroes.rebuildAppearance(playerId, displayName, appearance);
@@ -164,6 +166,11 @@ export class Game {
         x: this.hero.pos.x,
         y: this.hero.pos.y,
         z: this.hero.pos.z,
+      }),
+      getHostBeaconState: () => ({
+        planetId: this.currentDef?.id ?? '00_home_planet',
+        timeOfDay: this.engine.timeOfDay,
+        phase: this.lobbyMode ? 'lobby' : 'play',
       }),
     });
     for (const peer of CoopService.getPeers().values()) {
@@ -252,6 +259,7 @@ export class Game {
         engine: this.engine,
         hero: this.hero,
         combat: this.combat,
+        remoteHeroes: this.remoteHeroes,
         getLoadedLevel: () => this.loadedLevel,
         getCurrentDef: () => this.currentDef,
         travelToPlanet: (planetId) => this.travelToPlanet(planetId),
@@ -747,13 +755,17 @@ export class Game {
     snap.x = this.hero.pos.x;
     snap.y = this.hero.pos.y;
     snap.z = this.hero.pos.z;
+    snap.vx = this.hero.vel.x;
+    snap.vz = this.hero.vel.z;
     snap.yaw = this.hero.yaw;
+    snap.hp = this.hero.hp;
     snap.speed = Math.hypot(this.hero.vel.x, this.hero.vel.z);
     snap.grounded = this.hero.grounded;
     snap.isJetpacking = this.hero.isJetpackThrusting || this.hero.isJetpackBoosted;
     snap.weapon = this.combat.activeWeapon === 'sword' ? 'sword' : 'gun';
     snap.isSprinting = this.hero.isSpeedBoosted || snap.speed > 7.2;
-    snap.interiorId = activeInteriorId;
+    snap.interiorId = this.skyRailActive ? 'skyrail-run' : activeInteriorId;
+    snap.isDeadOrStunned = this.hero.hp <= 0;
     CoopService.sendLocalSnapshot(snap, performance.now());
 
     const interactCtx = {

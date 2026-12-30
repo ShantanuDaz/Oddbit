@@ -3,6 +3,8 @@ import type { Hero } from '../entities/Hero';
 import type { LoadedLevel } from '../game/world/LoreTablet';
 import { PLANET_REGISTRY } from '../game/planets/planet-registry';
 import { useGameStore } from '../state/useGameStore';
+import { CoopService } from '../network/CoopService';
+import type { RemoteHeroManager } from '../entities/hero/RemoteHeroManager';
 import { EventBus } from './EventBus';
 import type { Engine } from './Engine';
 import type { LevelDefinition } from './types';
@@ -48,12 +50,21 @@ export interface OddbitDevBridge {
   lookAt: (x: number, y: number, z: number) => void;
   setTimeOfDay: (hour: number) => void;
   setWeapon: (kind: 'gun' | 'sword') => void;
+  getCoopStats: () => ReturnType<typeof CoopService.getDebugStats>;
+  getRemoteHeroes: () => ReturnType<RemoteHeroManager['getRemoteStates']>;
+  getPlayerId: () => string;
+  triggerSword: () => void;
+  triggerShot: () => void;
+  hostTestJourney: (id: string) => Promise<void>;
+  joinTestJourney: (id: string) => Promise<void>;
+  disconnectCoop: () => void;
 }
 
 export interface DevBridgeContext {
   engine: Engine;
   hero: Hero;
   combat: CombatController;
+  remoteHeroes: RemoteHeroManager;
   getLoadedLevel: () => LoadedLevel | null;
   getCurrentDef: () => LevelDefinition | null;
   travelToPlanet: (planetId: string) => void;
@@ -195,6 +206,57 @@ export function createDevBridge(ctx: DevBridgeContext): OddbitDevBridge {
 
     setWeapon: (kind: 'gun' | 'sword') => {
       ctx.combat.setWeapon(kind, ctx.hero);
+    },
+
+    getCoopStats: () => CoopService.getDebugStats(),
+
+    getRemoteHeroes: () => ctx.remoteHeroes.getRemoteStates(),
+
+    getPlayerId: () => useGameStore.getState().personalProfile.playerId,
+
+    triggerSword: () => {
+      CoopService.sendSwordAttack(1, ctx.hero.yaw);
+    },
+
+    triggerShot: () => {
+      const fx = Math.sin(ctx.hero.yaw);
+      const fz = Math.cos(ctx.hero.yaw);
+      CoopService.sendGunShot(ctx.hero.pos.x, ctx.hero.pos.y + 1.1, ctx.hero.pos.z, fx, 0, fz);
+    },
+
+    hostTestJourney: async (id: string) => {
+      const store = useGameStore.getState();
+      const now = Date.now();
+      const j = {
+        id,
+        name: 'Verify Room',
+        hostPlayerId: store.personalProfile.playerId,
+        hostDisplayName: store.heroAppearance.displayName,
+        mode: 'crew' as const,
+        privateOffline: false,
+        crewMembers: [{ playerId: store.personalProfile.playerId, displayName: store.heroAppearance.displayName, lastSeen: now }],
+        createdAt: now,
+        lastPlayedAt: now,
+        worldState: {
+          currentPlanetId: '00_home_planet',
+          unlockedPlanets: ['00_home_planet'],
+          timeOfDay: 10,
+          badges: [],
+          souvenirs: [],
+          arcadeHighScores: {},
+        },
+      };
+      await store.saveActiveJourney(j);
+      store.setActiveJourneyDirect(j);
+      await CoopService.hostJourney(j);
+    },
+
+    joinTestJourney: async (id: string) => {
+      await CoopService.joinJourney(id);
+    },
+
+    disconnectCoop: () => {
+      CoopService.disconnect();
     },
   };
 }
