@@ -19,8 +19,12 @@ import { useGameStore } from '../state/useGameStore';
 import { NpcDialogue } from './NpcDialogue';
 import { PlanetMap } from './PlanetMap';
 import { CrosshairOverlay } from './hud/CrosshairOverlay';
+import { EmotePill } from './hud/EmotePill';
+import { HostEndedModal } from './hud/HostEndedModal';
 import { LevelCompleteModal, LoreTabletModal } from './hud/LoreTabletModal';
 import { PauseOverlay } from './hud/PauseOverlay';
+import { buildInviteUrl } from '../network/CoopProtocol';
+import { useIsTouchLayout } from './useIsTouchLayout';
 
 interface ActiveNpcDialogue {
   id: string;
@@ -32,6 +36,7 @@ interface ActiveNpcDialogue {
 
 interface HUDControllerProps {
   getCurrentLevelDef?: () => LevelDefinition | null;
+  isTouchLayout?: boolean;
   onRestart: () => void;
   onContinueNext?: () => void;
   onReturnToLobby: () => void;
@@ -90,24 +95,32 @@ function renderTimeIcon(label: string) {
  */
 export function HUDController({
   getCurrentLevelDef,
+  isTouchLayout: isTouchLayoutProp,
   onRestart,
   onReturnToLobby,
   onProfileChanged,
 }: HUDControllerProps) {
+  const detectedTouchLayout = useIsTouchLayout();
+  const isTouchLayout = isTouchLayoutProp ?? detectedTouchLayout;
   const levelName = useGameStore((s) => s.levelName);
   const levelSubtitle = useGameStore((s) => s.levelSubtitle);
   const hp = useGameStore((s) => s.hp);
   const maxHp = useGameStore((s) => s.maxHp);
   const shardsCollected = useGameStore((s) => s.shardsCollected);
   const shardsTotal = useGameStore((s) => s.shardsTotal);
+  const sunbits = useGameStore((s) => s.sunbits);
   const activeTablet = useGameStore((s) => s.activeTablet);
   const nearbyInteractLabel = useGameStore((s) => s.nearbyInteractLabel);
   const levelCompleted = useGameStore((s) => s.levelCompleted);
-  const isTouchDevice = useGameStore((s) => s.isTouchDevice);
   const profile = useGameStore((s) => s.profile);
   const updateProfile = useGameStore((s) => s.updateProfile);
   const fps = useGameStore((s) => s.fps);
   const setActiveTablet = useGameStore((s) => s.setActiveTablet);
+  const activeJourney = useGameStore((s) => s.activeJourney);
+  const coopStatus = useGameStore((s) => s.coopStatus);
+  const coopPeers = useGameStore((s) => s.coopPeers);
+  const hostEndedModal = useGameStore((s) => s.hostEndedModal);
+  const roomVisible = coopStatus === 'open' || coopStatus === 'connected' || coopStatus === 'reconnecting';
 
   const [paused, setPaused] = useState(false);
   const [pauseSettingsOpen, setPauseSettingsOpen] = useState(false);
@@ -226,9 +239,8 @@ export function HUDController({
       EventBus.on('SCREEN_FADE', ({ active }) => setScreenFade(active)),
       EventBus.on('OPEN_CUSTOMIZER', () => {
         document.exitPointerLock?.();
-        setPaused(true);
-        setPauseSettingsOpen(true);
         EventBus.emit('GAME_PAUSED', { paused: true });
+        useGameStore.getState().setCharacterStudioOpen(true);
       }),
     ];
     const onPointerLockChange = () => setPointerLocked(Boolean(document.pointerLockElement));
@@ -270,37 +282,68 @@ export function HUDController({
   return (
     <>
       <div className="hud-top">
-        {/* Top-Left: Compact Explorer Cluster */}
-        <div className="hud-explorer-cluster">
-          <div className="hud-title-row">
-            <span className="hud-title">{levelName}</span>
-            {levelSubtitle && <span className="hud-subtitle">{levelSubtitle}</span>}
+        {/* Top-Left: Storybook Cream Explorer Cluster + Sunbits Coin Pill */}
+        <div className="hud-top-left">
+          <div className="hud-explorer-cluster">
+            <div className="hud-title-row">
+              <span className="hud-title">{levelName}</span>
+              {levelSubtitle && <span className="hud-subtitle">{levelSubtitle}</span>}
+            </div>
+            <div
+              className={`hud-health-bar ${isLowHp ? 'low-hp' : ''}`}
+              aria-label={`Health ${hp} of ${maxHp}`}
+            >
+              {Array.from({ length: maxHp }).map((_, i) => (
+                <span key={i} className={`hud-hp-segment ${i < hp ? 'active' : ''}`} />
+              ))}
+            </div>
           </div>
-          <div
-            className={`hud-health-bar ${isLowHp ? 'low-hp' : ''}`}
-            aria-label={`Health ${hp} of ${maxHp}`}
-          >
-            {Array.from({ length: maxHp }).map((_, i) => (
-              <span key={i} className={`hud-hp-segment ${i < hp ? 'active' : ''}`} />
-            ))}
+
+          <div className="hud-pill hud-sunbits-pill" title="Sunbits">
+            <span className="hud-sunbit-coin" aria-hidden="true">
+              <Sun size={11} strokeWidth={2.8} />
+            </span>
+            <span>{sunbits.toLocaleString()}</span>
           </div>
         </div>
 
-        {/* Top-Right: Minimal Play Counters Only (Badges, Time-of-Day, Map + Pause) */}
+        {/* Top-Right: Minimal Single-Row Utility Cluster */}
         <div className="hud-counters-cluster">
-          <div className="hud-pill hud-badges-pill" title="Badges Collected">
-            <Star size={14} className="hud-star-icon" />
-            <span>{shardsCollected} / {shardsTotal}</span>
-          </div>
+          {shardsTotal > 0 && (
+            <div className="hud-pill hud-badges-pill" title="Badges Collected">
+              <Star size={14} className="hud-star-icon" />
+              <span>{shardsCollected}/{shardsTotal}</span>
+            </div>
+          )}
+
+          {roomVisible && activeJourney && (
+            <button
+              type="button"
+              className="hud-pill hud-coop-pill"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                void navigator.clipboard?.writeText(buildInviteUrl(activeJourney.id));
+                EventBus.emit('TOAST_SHOW', { text: 'Invite link copied!', durationMs: 1600 });
+              }}
+              title="Click to copy invite link"
+              aria-label={`${1 + coopPeers.length} online — copy invite link`}
+            >
+              <span className={`hud-coop-dot ${coopStatus === 'reconnecting' ? 'reconnecting' : ''}`} />
+              <span>{1 + coopPeers.length} Online</span>
+            </button>
+          )}
+
+          <EmotePill />
 
           <button
             type="button"
             className="hud-pill hud-tod-pill"
             onClick={(e) => { e.currentTarget.blur(); EventBus.emit('TIME_OF_DAY_CYCLE'); }}
-            title="Cycle Time of Day (T)"
+            title={`Cycle Time of Day (${timeLabel})`}
+            aria-label={`Cycle Time of Day: ${timeLabel}`}
           >
             <span className="hud-tod-icon">{renderTimeIcon(timeLabel)}</span>
-            <span>{timeLabel}</span>
+            <span className="hud-tod-label">{timeLabel}</span>
           </button>
 
           <div className="hud-icon-pair">
@@ -330,8 +373,8 @@ export function HUDController({
         <CrosshairOverlay stance={stance} inputDevice={inputDevice} pointerLocked={pointerLocked} />
       )}
 
-      {/* Bottom-Right: Compact Weapon Switcher & Vertical Jetpack Fuel Gauge */}
-      {!paused && !activeTablet && !activeNpc && !mapOpen && !levelCompleted && (
+      {/* Desktop-Only Bottom-Right: Compact Weapon Switcher & Vertical Jetpack Fuel Gauge */}
+      {!isTouchLayout && !paused && !activeTablet && !activeNpc && !mapOpen && !levelCompleted && (
         <div className="hud-bottom-right">
           <div
             className={`hud-jetpack-dock ${jetpackActive ? 'active' : ''} ${jetLow ? 'low' : ''} ${jetIdleFull ? 'idle-full' : ''}`}
@@ -371,19 +414,17 @@ export function HUDController({
         </div>
       )}
 
-      {/* Bottom-Center: Clean Contextual Interact Prompt Only */}
-      {nearbyInteractLabel && !activeTablet && !isTouchDevice && !paused && !activeNpc && !mapOpen && (
+      {/* Desktop-Only Bottom-Center: Clean Contextual Interact Prompt Only */}
+      {nearbyInteractLabel && !activeTablet && !isTouchLayout && !paused && !activeNpc && !mapOpen && (
         <div className="interact-prompt">
           {inputDevice === 'gamepad'
             ? nearbyInteractLabel.replace('[E]', '[Y]')
-            : inputDevice === 'touch'
-              ? nearbyInteractLabel.replace('[E]', 'Tap')
-              : nearbyInteractLabel}
+            : nearbyInteractLabel}
         </div>
       )}
 
-      {/* First-5s subtle fade-out controls hint */}
-      {showControlsHint && !paused && !activeTablet && !activeNpc && !mapOpen && !isTouchDevice && (
+      {/* First-5s subtle fade-out controls hint (desktop only) */}
+      {showControlsHint && !paused && !activeTablet && !activeNpc && !mapOpen && !isTouchLayout && (
         <div className="hud-controls-hint">
           Press <kbd>?</kbd> or <kbd>Esc</kbd> for Controls
         </div>
@@ -412,6 +453,10 @@ export function HUDController({
           }}
           onProfileChanged={onProfileChanged}
         />
+      )}
+
+      {hostEndedModal && (
+        <HostEndedModal onReturnToJourneys={onReturnToLobby} />
       )}
 
       {levelCompleted && (

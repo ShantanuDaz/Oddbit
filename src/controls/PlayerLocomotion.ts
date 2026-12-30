@@ -50,7 +50,8 @@ export class PlayerLocomotion {
     grounded: boolean,
     heroYaw: number,
     stance: PlayerStance,
-    cameraRig: CameraRig
+    cameraRig: CameraRig,
+    sprinting = false
   ): LocomotionResult {
     cameraRig.getForwardXZ(_fwd);
     cameraRig.getRightXZ(_right);
@@ -71,7 +72,8 @@ export class PlayerLocomotion {
 
     this.result.moveX = mx;
     this.result.moveZ = mz;
-    this.result.speed = isAiming ? cfg.aimMoveSpeed : cfg.moveSpeed;
+    const baseSpeed = isAiming ? cfg.aimMoveSpeed : cfg.moveSpeed;
+    this.result.speed = sprinting && !isAiming ? baseSpeed * 1.28 : baseSpeed;
     this.result.accel = grounded ? cfg.groundAccel : cfg.airAccel;
     this.result.decel = grounded ? cfg.groundDecel : cfg.airDecel;
 

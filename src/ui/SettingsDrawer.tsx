@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Box, Smartphone, Trash2, Volume2, VolumeX, X } from 'lucide-react';
+import { Box, Smartphone, Trash2, Volume2, VolumeX } from 'lucide-react';
 import { COOP_CLOAK_ACCENTS } from '../core/Palette';
-import type { HoodStyle, TouchControlMode } from '../state/journeyDb';
+import type { HoodStyle, TouchControlMode } from '../storage/OddbitDB';
 import { useGameStore } from '../state/useGameStore';
+import { BackButton } from './common/BackButton';
 
 const HOOD_STYLES: Array<{ id: HoodStyle; label: string }> = [
   { id: 'pointed', label: 'Pointed' },
@@ -33,16 +34,10 @@ export function SettingsDrawer({ onClose, onProfileChanged }: SettingsDrawerProp
 
   return (
     <div className="lobby-drawer">
-      <div className="lobby-drawer-head">
-        <span>Settings &amp; Traveler</span>
-        <button
-          type="button"
-          className="lobby-close-x"
-          onClick={onClose}
-          aria-label="Close"
-        >
-          <X size={15} />
-        </button>
+      <div className="storybook-mode-topbar" style={{ marginBottom: 6 }}>
+        <BackButton onClick={onClose} />
+        <span className="storybook-mode-title" style={{ fontSize: 15 }}>Settings &amp; Traveler</span>
+        <span className="storybook-topbar-spacer" aria-hidden="true" />
       </div>
 
       <div className="lobby-section-label">Traveler</div>

@@ -12,6 +12,8 @@ import { AudioController } from '../audio/AudioController';
 import { CombatVFXPool } from '../combat/CombatVFXPool';
 import { EntityManager } from '../entities/EntityManager';
 import { Hero } from '../entities/Hero';
+import { RemoteHeroManager } from '../entities/hero/RemoteHeroManager';
+import { CoopService } from '../network/CoopService';
 import * as THREE from 'three';
 import { AssetDisposal } from './AssetDisposal';
 import { MaterialLibrary } from '../graphics/MaterialLibrary';
@@ -68,6 +70,7 @@ export class Game {
   private jetpackVfxTimer = 0;
   private lastJetpackFuel = -1;
   private lastJetpackActive = false;
+  private lastHeroAirborne = false;
   private readonly nozzleLeftPos = new THREE.Vector3();
   private readonly nozzleRightPos = new THREE.Vector3();
   private lastTodLabel = '';
@@ -79,7 +82,24 @@ export class Game {
   private outdoorReturnPos = new THREE.Vector3();
   private outdoorReturnYaw = 0;
   private interiorTransitioning = false;
+  private skyRailActive = false;
   private readonly remotePlayers = new Map<string, Hero>();
+  private readonly remoteHeroes = new RemoteHeroManager();
+  private emoteSeq = 0;
+  private localEmoteTimer = 0;
+  private localEmoteKind: 'wave' | 'cheer' | 'spin' | null = null;
+  private readonly localSnapScratch = {
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: 0,
+    speed: 0,
+    grounded: true,
+    isJetpacking: false,
+    weapon: 'gun' as 'gun' | 'sword',
+    isSprinting: false,
+    interiorId: null as string | null,
+  };
   private readonly handleAudioGesture = (): void => {
     this.audio.unlock();
     this.audio.startAmbientBed();
@@ -89,6 +109,15 @@ export class Game {
       e.preventDefault();
       this.colliderDebugEnabled = !this.colliderDebugEnabled;
       this.syncColliderDebug();
+    } else if (e.code === 'F1' && !e.repeat && !this.lobbyMode) {
+      e.preventDefault();
+      EventBus.emit('EMOTE_TRIGGER', { emote: 'wave' });
+    } else if (e.code === 'F2' && !e.repeat && !this.lobbyMode) {
+      e.preventDefault();
+      EventBus.emit('EMOTE_TRIGGER', { emote: 'cheer' });
+    } else if (e.code === 'F3' && !e.repeat && !this.lobbyMode) {
+      e.preventDefault();
+      EventBus.emit('EMOTE_TRIGGER', { emote: 'spin' });
     }
   };
 
@@ -97,6 +126,49 @@ export class Game {
     this.inputManager = new InputController(canvas);
     this.combatVfx = new CombatVFXPool(this.engine.scene);
     this.engine.scene.add(this.particles.group);
+    this.engine.scene.add(this.remoteHeroes.group);
+    CoopService.setGameBridge({
+      onPeerJoined: (peer, x, y, z, isDropIn) => {
+        this.remoteHeroes.addOrUpdatePeer(peer, x, y, z, isDropIn);
+      },
+      onPeerLeft: (playerId) => {
+        this.remoteHeroes.removePeer(playerId);
+      },
+      onMovePacket: (move) => {
+        this.remoteHeroes.applyMove(move);
+      },
+      onSwordPacket: (sword) => {
+        this.remoteHeroes.applySword(
+          sword,
+          this.combatVfx,
+          this.audio,
+          this.hero.pos,
+          this.interiorLoader.getActiveInteriorId(),
+        );
+      },
+      onShotPacket: (shot) => {
+        this.remoteHeroes.applyShot(
+          shot,
+          this.combatVfx,
+          this.audio,
+          this.hero.pos,
+          this.loadedLevel?.platformMeshes ?? [],
+          this.interiorLoader.getActiveInteriorId(),
+        );
+      },
+      onAppearanceUpdate: (playerId, displayName, appearance) => {
+        this.remoteHeroes.rebuildAppearance(playerId, displayName, appearance);
+      },
+      getLocalLocation: () => ({
+        interiorId: this.interiorLoader.getActiveInteriorId(),
+        x: this.hero.pos.x,
+        y: this.hero.pos.y,
+        z: this.hero.pos.z,
+      }),
+    });
+    for (const peer of CoopService.getPeers().values()) {
+      this.remoteHeroes.addOrUpdatePeer(peer, this.hero.pos.x, this.hero.pos.y, this.hero.pos.z, false);
+    }
     window.addEventListener('pointerdown', this.handleAudioGesture);
     window.addEventListener('keydown', this.handleAudioGesture);
     window.addEventListener('keydown', this.handleDebugKey);
@@ -133,12 +205,39 @@ export class Game {
       }),
       EventBus.on('EXIT_INTERIOR', () => {
         this.exitInterior();
+      }),
+      EventBus.on('SUNBIT_COLLECTED', ({ combo }) => {
+        this.audio.playSunbitChime(combo);
+      }),
+      EventBus.on('SKYRAIL_OPEN', () => {
+        if (document.pointerLockElement) {
+          document.exitPointerLock?.();
+        }
+        this.skyRailActive = true;
+        this.inputLocked = true;
+        this.engine.levelGroup.visible = false;
+        this.engine.renderer.domElement.style.visibility = 'hidden';
+      }),
+      EventBus.on('SKYRAIL_CLOSE', () => {
+        this.skyRailActive = false;
+        this.inputLocked = false;
+        this.engine.levelGroup.visible = true;
+        this.engine.renderer.domElement.style.visibility = 'visible';
+      }),
+      EventBus.on('EMOTE_TRIGGER', ({ emote }) => {
+        this.emoteSeq += 1;
+        this.localEmoteKind = emote;
+        this.localEmoteTimer = 1.0;
+        this.audio.playShardPickup();
+        this.particles.spawnSeverSparks(this.hero.pos.x, this.hero.pos.y + 1.1, this.hero.pos.z, 6);
+        CoopService.triggerLocalEmote(emote);
       })
     );
 
     this.loop = new GameLoop(
       (dt) => this.fixedUpdate(dt),
       () => {
+        if (this.skyRailActive) return;
         this.engine.render();
         if (this.logRenderStatsOnce) {
           this.logRenderStatsOnce = false;
@@ -199,9 +298,9 @@ export class Game {
     this.engine.setCameraOccluders(this.loadedLevel.platformMeshes, this.loadedLevel.terrainHeightFn);
     this.combat.reset();
 
-    const profile = useGameStore.getState().profile;
+    const { profile, heroAppearance } = useGameStore.getState();
     this.engine.setQuality(profile.highQuality);
-    this.hero.applyProfile(profile);
+    this.hero.applyProfile({ ...profile, heroAppearance }, 0);
     this.audio.setMuted(profile.audioMuted);
     this.audio.setVolume(profile.audioVolume ?? 0.7);
 
@@ -239,6 +338,30 @@ export class Game {
     this.inputManager.setPointerLockEnabled(!active && !this.paused && !this.inputLocked);
   }
 
+  public quitToTitle(): void {
+    if (this.activeInterior) {
+      this.interiorLoader.exitInterior();
+      this.engine.levelGroup.add(this.hero.group);
+      this.engine.levelGroup.add(this.hero.shadow);
+      if (this.interiorGroup) {
+        this.engine.scene.remove(this.interiorGroup);
+        AssetDisposal.disposeGroup(this.interiorGroup);
+        this.interiorGroup = null;
+      }
+      this.activeInterior = null;
+      this.engine.levelGroup.visible = true;
+      this.engine.setIndoorAmbiance(false);
+    }
+    this.remoteHeroes.clear();
+    this.audio.setJetpackThrust(false);
+    this.paused = false;
+    this.lobbyMode = true;
+    this.inputManager.setPointerLockEnabled(false);
+    if (document.pointerLockElement) {
+      document.exitPointerLock?.();
+    }
+  }
+
   public beginJourney(): void {
     this.audio.unlock();
     this.audio.startAmbientBed();
@@ -268,11 +391,12 @@ export class Game {
   }
 
   public refreshHeroProfile(): void {
-    const profile = useGameStore.getState().profile;
+    const { profile, heroAppearance } = useGameStore.getState();
     this.engine.setQuality(profile.highQuality);
-    this.hero.applyProfile(profile, 0);
+    this.hero.applyProfile({ ...profile, heroAppearance }, 0);
     this.audio.setMuted(profile.audioMuted);
     this.audio.setVolume(profile.audioVolume ?? 0.7);
+    CoopService.sendAppearanceUpdate(heroAppearance);
   }
 
   public spawnLobbyGuest(peerId: string, config?: Partial<HeroConfig>): void {
@@ -285,8 +409,9 @@ export class Game {
       cloakColor: config?.cloakColor || COOP_CLOAK_ACCENTS[slot % COOP_CLOAK_ACCENTS.length],
       playerIndex: slot,
       outfitType: config?.outfitType || 'Poncho',
-      headStyle: config?.headStyle || 'Hood',
+      headStyle: config?.headStyle || 'Crop',
       weaponConduit: config?.weaponConduit || 'Staff',
+      heroAppearance: config?.heroAppearance,
     });
     const angle = (slot / 5) * Math.PI * 1.2 + 0.6;
     guest.spawnAt({
@@ -340,7 +465,7 @@ export class Game {
   }
 
   private fixedUpdate(dt: number): void {
-    if (!this.loadedLevel) return;
+    if (!this.loadedLevel || this.skyRailActive) return;
     if (this.paused && !this.lobbyMode) return;
     if (this.hitStopTimer > 0) {
       this.hitStopTimer -= dt;
@@ -484,7 +609,8 @@ export class Game {
         this.hero.grounded,
         this.hero.yaw,
         stance,
-        this.engine.cameraRig
+        this.engine.cameraRig,
+        input.sprinting
       );
 
       this.hero.update(
@@ -605,6 +731,30 @@ export class Game {
       this.loadedLevel.birds,
       this.loadedLevel.platforms
     );
+
+    const activeInteriorId = this.interiorLoader.getActiveInteriorId();
+    this.remoteHeroes.update(dt, activeInteriorId, this.particles);
+    if (this.localEmoteTimer > 0 && this.localEmoteKind) {
+      this.localEmoteTimer = Math.max(0, this.localEmoteTimer - dt);
+      if (this.localEmoteKind === 'spin') {
+        this.hero.group.rotation.y += dt * Math.PI * 4;
+      } else if (this.localEmoteKind === 'cheer') {
+        this.hero.group.position.y += Math.abs(Math.sin(this.localEmoteTimer * 10)) * 0.14;
+      }
+      if (this.localEmoteTimer === 0) this.localEmoteKind = null;
+    }
+    const snap = this.localSnapScratch;
+    snap.x = this.hero.pos.x;
+    snap.y = this.hero.pos.y;
+    snap.z = this.hero.pos.z;
+    snap.yaw = this.hero.yaw;
+    snap.speed = Math.hypot(this.hero.vel.x, this.hero.vel.z);
+    snap.grounded = this.hero.grounded;
+    snap.isJetpacking = this.hero.isJetpackThrusting || this.hero.isJetpackBoosted;
+    snap.weapon = this.combat.activeWeapon === 'sword' ? 'sword' : 'gun';
+    snap.isSprinting = this.hero.isSpeedBoosted || snap.speed > 7.2;
+    snap.interiorId = activeInteriorId;
+    CoopService.sendLocalSnapshot(snap, performance.now());
 
     const interactCtx = {
       hero: this.hero,
@@ -779,6 +929,12 @@ export class Game {
       this.jetpackVfxTimer = 0;
     }
 
+    const airborne = !this.hero.grounded;
+    if (airborne !== this.lastHeroAirborne) {
+      this.lastHeroAirborne = airborne;
+      useGameStore.getState().setHeroAirborne(airborne);
+    }
+
     if (
       Math.abs(this.hero.jetpackFuel - this.lastJetpackFuel) > 0.01 ||
       active !== this.lastJetpackActive
@@ -802,6 +958,8 @@ export class Game {
     for (const unsub of this.eventUnsubs) unsub();
     this.eventUnsubs.length = 0;
     this.audio.stopAmbientBed();
+    this.remoteHeroes.dispose();
+    CoopService.setGameBridge({});
     this.loop.stop();
     this.inputManager.dispose();
     this.engine.dispose();

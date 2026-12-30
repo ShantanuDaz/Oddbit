@@ -1,0 +1,341 @@
+/* Sky-Rail Rush Arcade Overlay (Storybook Cream + Turquoise + Sunbit Gold) */
+.skyrail-root {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: #6bd3ef;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.skyrail-canvas-host { position: absolute; inset: 0; width: 100%; height: 100%; }
+
+.skyrail-speedlines {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 83;
+  background: radial-gradient(circle at 50% 50%, transparent 56%, rgba(255, 250, 220, 0.42) 100%);
+  transition: opacity 0.2s ease;
+}
+
+.skyrail-hud-bar {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(12px, env(safe-area-inset-left));
+  right: max(12px, env(safe-area-inset-right));
+  z-index: 86;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.skyrail-hud-left, .skyrail-hud-right { display: flex; align-items: center; gap: 8px; pointer-events: auto; }
+
+.skyrail-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 13px;
+  border-radius: 999px;
+  background: rgba(255, 250, 240, 0.94);
+  border: 2px solid rgba(214, 195, 165, 0.95);
+  box-shadow: 0 3px 0 rgba(180, 155, 120, 0.35), 0 6px 14px rgba(15, 23, 42, 0.16);
+  color: #1e293b;
+  font-weight: 800;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
+.skyrail-pill.gold { border-color: #f59e0b; color: #92400e; }
+.skyrail-pill.teal { border-color: #06b6d4; color: #0e7490; }
+
+.skyrail-mult-badge {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #f59e0b;
+  color: #fffdf7;
+  font-size: 11px;
+  font-weight: 900;
+}
+
+.skyrail-hearts { display: inline-flex; align-items: center; gap: 4px; }
+
+.skyrail-power-stack {
+  position: fixed;
+  top: calc(max(12px, env(safe-area-inset-top)) + 44px);
+  left: max(12px, env(safe-area-inset-left));
+  z-index: 86;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  pointer-events: none;
+}
+
+.skyrail-pw-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 900;
+  color: #fffdf7;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+}
+.skyrail-pw-chip.teal { background: #0891b2; }
+.skyrail-pw-chip.gold { background: #d97706; }
+.skyrail-pw-chip.coral { background: #ea580c; }
+.skyrail-pw-chip.green { background: #059669; }
+
+.skyrail-callout {
+  position: fixed;
+  top: 15%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 87;
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  color: #fffdf7;
+  pointer-events: none;
+  text-shadow: 0 2px 0 rgba(15, 23, 42, 0.35);
+  animation: skyrail-pop 0.85s ease forwards;
+}
+.skyrail-callout.gold { background: linear-gradient(180deg, #fbbf24, #d97706); }
+.skyrail-callout.teal { background: linear-gradient(180deg, #22d3ee, #0284c7); }
+.skyrail-callout.coral { background: linear-gradient(180deg, #fb923c, #e11d48); }
+
+@keyframes skyrail-pop {
+  0% { opacity: 0; transform: translateX(-50%) scale(0.7); }
+  16% { opacity: 1; transform: translateX(-50%) scale(1.06); }
+  80% { opacity: 1; transform: translateX(-50%) scale(1) translateY(-8px); }
+  100% { opacity: 0; transform: translateX(-50%) scale(0.95) translateY(-18px); }
+}
+
+.skyrail-board-fab {
+  position: fixed;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  right: max(18px, env(safe-area-inset-right));
+  z-index: 86;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 3px solid #fef08a;
+  background: linear-gradient(180deg, #22d3ee 0%, #0e84b0 100%);
+  color: #fffdf7;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  box-shadow: 0 5px 0 #094d78, 0 12px 24px rgba(9, 77, 120, 0.38);
+  cursor: pointer;
+}
+.skyrail-board-fab.ready {
+  animation: skyrail-fab-pulse 2.1s ease-in-out infinite;
+}
+@keyframes skyrail-fab-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+.skyrail-key-chip {
+  position: absolute;
+  top: -6px;
+  left: -6px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 6px;
+  background: #fde047;
+  color: #78350f;
+  font-size: 11px;
+  font-weight: 900;
+  line-height: 20px;
+  text-align: center;
+  box-shadow: 0 2px 0 #b45309;
+}
+.skyrail-board-fab strong { font-size: 13px; font-weight: 900; line-height: 1; }
+.skyrail-board-fab small { font-size: 9px; font-weight: 800; letter-spacing: 0.05em; opacity: 0.92; }
+.skyrail-board-fab.riding { background: linear-gradient(180deg, #fde047, #f59e0b); color: #78350f; }
+.skyrail-board-fab:disabled { opacity: 0.55; cursor: default; }
+
+.skyrail-hint {
+  position: fixed;
+  bottom: max(18px, env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 86;
+  padding: 7px 16px;
+  border-radius: 999px;
+  background: rgba(9, 77, 120, 0.84);
+  border: 2px solid rgba(103, 232, 249, 0.7);
+  color: #fff8e7;
+  font-weight: 800;
+  font-size: 12px;
+  pointer-events: none;
+  animation: skyrail-hint-fade 3.6s ease forwards;
+}
+
+@keyframes skyrail-hint-fade {
+  0%, 72% { opacity: 1; transform: translateX(-50%) translateY(0); }
+  100% { opacity: 0; transform: translateX(-50%) translateY(8px); }
+}
+
+.skyrail-countdown {
+  position: fixed;
+  inset: 0;
+  z-index: 88;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: clamp(72px, 16vw, 128px);
+  font-weight: 900;
+  color: #fde047;
+  text-shadow: 0 6px 0 #b45309, 0 14px 32px rgba(9, 77, 120, 0.55);
+  pointer-events: none;
+}
+
+.skyrail-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: max(12px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+  background: radial-gradient(circle at 50% 35%, rgba(34, 199, 220, 0.35), rgba(9, 77, 120, 0.62));
+  backdrop-filter: blur(5px);
+}
+
+.skyrail-card {
+  width: min(700px, 100%);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  padding: 14px 18px 16px;
+  border-radius: 24px;
+  background: linear-gradient(180deg, #fffdf7 0%, #f8f0df 100%);
+  border: 3px solid #e2cfa8;
+  box-shadow: 0 8px 0 rgba(168, 134, 82, 0.45), 0 22px 46px rgba(9, 77, 120, 0.32);
+  color: #1e293b;
+}
+
+.skyrail-card-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.skyrail-card-title { margin: 0; font-size: clamp(18px, 2.8vw, 24px); font-weight: 900; color: #0e4a6f; }
+
+.skyrail-tabs { display: flex; gap: 6px; margin-bottom: 12px; background: rgba(226, 207, 168, 0.38); padding: 4px; border-radius: 999px; }
+.skyrail-tab {
+  flex: 1;
+  padding: 7px 10px;
+  border-radius: 999px;
+  border: 0;
+  background: transparent;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.skyrail-tab.active { background: #fffdf7; color: #0e4a6f; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12); }
+
+.skyrail-modes-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.skyrail-mode-btn {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 13px 14px; border-radius: 16px; border: 2.5px solid #cbd5e1;
+  background: #ffffff; text-align: left; cursor: pointer;
+}
+.skyrail-mode-btn.solo { border-color: #f59e0b; background: linear-gradient(180deg, #fffbeb, #fef3c7); box-shadow: 0 4px 0 rgba(217, 119, 6, 0.36); }
+.skyrail-mode-btn.coop { border-color: #10b981; background: linear-gradient(180deg, #ecfdf5, #d1fae5); box-shadow: 0 4px 0 rgba(5, 150, 105, 0.34); }
+.skyrail-mode-btn strong { display: block; font-size: 15px; font-weight: 900; color: #1e293b; }
+.skyrail-mode-btn span { font-size: 12px; font-weight: 700; color: #475569; }
+.skyrail-cta-chip { padding: 6px 12px; border-radius: 999px; color: #fffdf7; font-size: 12px; font-weight: 900; white-space: nowrap; }
+.skyrail-mode-btn.solo .skyrail-cta-chip { background: #d97706; }
+.skyrail-mode-btn.coop .skyrail-cta-chip { background: #059669; }
+
+.skyrail-mission-strip {
+  margin-top: 10px; padding: 9px 14px; border-radius: 14px;
+  background: rgba(14, 132, 176, 0.1); border: 2px dashed rgba(14, 132, 176, 0.35);
+  display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 700; color: #0e4a6f;
+}
+.skyrail-mission-reward { padding: 3px 9px; border-radius: 999px; background: #f59e0b; color: #fffdf7; font-size: 11.5px; font-weight: 900; }
+
+/* Perks & Boards Tab */
+.skyrail-perks-grid { display: grid; grid-template-columns: 1fr 1.05fr; gap: 10px; }
+.skyrail-perks-section { padding: 10px 12px; border-radius: 16px; background: rgba(255, 255, 255, 0.85); border: 2px solid #e2cfa8; }
+.skyrail-sec-head { display: flex; align-items: center; justify-content: space-between; font-size: 12.5px; font-weight: 900; color: #0e4a6f; margin-bottom: 7px; }
+.skyrail-stock-badge { padding: 2px 8px; border-radius: 999px; background: #e0f2fe; color: #0369a1; font-size: 11px; font-weight: 900; }
+.skyrail-board-buys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.skyrail-buy-btn {
+  display: flex; align-items: center; justify-content: space-between; padding: 8px 10px;
+  border-radius: 12px; border: 2px solid #06b6d4; background: #ecfeff; color: #0e7490;
+  font-weight: 800; font-size: 12px; cursor: pointer;
+}
+.skyrail-buy-btn.gold { border-color: #f59e0b; background: #fffbeb; color: #92400e; }
+.skyrail-buy-btn:disabled, .skyrail-upg-btn:disabled { opacity: 0.45; cursor: default; }
+
+.skyrail-skin-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.skyrail-skin-chip {
+  display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 4px;
+  border-radius: 12px; border: 2px solid #cbd5e1; background: #ffffff; cursor: pointer; font-size: 10.5px; font-weight: 800;
+}
+.skyrail-skin-chip.active { border-color: #0e84b0; background: #e0f2fe; }
+.skyrail-skin-swatch { width: 30px; height: 10px; border-radius: 999px; }
+.skyrail-skin-name { color: #1e293b; text-align: center; line-height: 1.1; }
+
+.skyrail-upgrade-list { display: flex; flex-direction: column; gap: 6px; }
+.skyrail-upgrade-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.skyrail-upgrade-info strong { font-size: 12px; font-weight: 900; color: #1e293b; display: block; }
+.skyrail-pips { display: flex; align-items: center; gap: 3px; margin-top: 2px; }
+.skyrail-pip { width: 12px; height: 6px; border-radius: 999px; background: #e2e8f0; }
+.skyrail-pips small { margin-left: 4px; font-size: 10.5px; font-weight: 800; color: #64748b; }
+.skyrail-upg-btn {
+  padding: 5px 10px; border-radius: 10px; border: 0; background: #0e84b0;
+  color: #fffdf7; font-size: 11px; font-weight: 900; cursor: pointer; white-space: nowrap;
+}
+
+.skyrail-leaderboard { padding: 12px 14px; border-radius: 16px; background: rgba(255, 255, 255, 0.85); border: 2px solid #e2cfa8; }
+.skyrail-lb-title { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 13px; font-weight: 900; color: #92400e; }
+.skyrail-lb-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px dashed rgba(180, 155, 120, 0.4); font-size: 13px; font-weight: 700; }
+.skyrail-lb-row:last-child { border-bottom: none; }
+
+.skyrail-medal { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 900; color: #fffdf7; }
+.skyrail-medal.gold { background: linear-gradient(180deg, #fbbf24, #d97706); }
+.skyrail-medal.silver { background: linear-gradient(180deg, #94a3b8, #475569); }
+.skyrail-medal.bronze { background: linear-gradient(180deg, #d97706, #92400e); }
+.skyrail-best-badge { display: inline-block; margin: 0 auto 8px; padding: 4px 12px; border-radius: 999px; background: linear-gradient(180deg, #fde047, #f59e0b); color: #78350f; font-size: 11.5px; font-weight: 900; }
+
+.skyrail-tally { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 10px; }
+.skyrail-tally-box { padding: 9px; border-radius: 14px; background: #ffffff; border: 2px solid #e2cfa8; text-align: center; }
+.skyrail-tally-box small { display: block; font-size: 10.5px; font-weight: 800; text-transform: uppercase; color: #64748b; }
+.skyrail-tally-box strong { font-size: 19px; font-weight: 900; color: #0e4a6f; }
+
+.skyrail-results-actions { display: grid; grid-template-columns: 0.9fr 1.2fr; gap: 8px; }
+.skyrail-secondary-btn {
+  padding: 11px 14px; border-radius: 14px; border: 2px solid #0e84b0;
+  background: #e0f2fe; color: #0e4a6f; font-size: 14px; font-weight: 900; cursor: pointer;
+}
+.skyrail-play-again {
+  padding: 11px 16px; border-radius: 14px; border: 0;
+  background: linear-gradient(180deg, #22c7dc, #0e84b0); color: #fffdf7;
+  font-size: 15px; font-weight: 900; cursor: pointer; box-shadow: 0 4px 0 #094d78;
+}
+
+@media (max-width: 620px) {
+  .skyrail-modes-row, .skyrail-perks-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 520px) {
+  .skyrail-pill { height: 32px; padding: 0 9px; font-size: 11.5px; }
+  .skyrail-hud-bar { gap: 6px; }
+  .skyrail-hud-left, .skyrail-hud-right { gap: 5px; }
+  .skyrail-results-actions { grid-template-columns: 1fr; }
+}
+@media (max-height: 460px) {
+  .skyrail-card { padding: 10px 14px 12px; }
+  .skyrail-board-fab { width: 58px; height: 58px; }
+}

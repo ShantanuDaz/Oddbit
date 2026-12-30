@@ -255,7 +255,8 @@ export class CombatController {
     hero: Hero,
     cameraRig: CameraRig,
     enemies: CombatTarget[],
-    occluders: THREE.Object3D[]
+    occluders: THREE.Object3D[],
+    isTouchMode = false
   ): GunShotResult {
     const prev = this.stance;
     this.setWeapon('gun', hero);
@@ -318,6 +319,40 @@ export class CombatController {
         bestDist = proj;
         hitBot = bot;
         didHitSurface = false;
+        _hitNormal.copy(_camDir).negate();
+      }
+    }
+
+    // 2c. Gentle mobile aim-assist: steer aim within ~8° forward cone toward closest uncalmed target
+    if (isTouchMode && !hitBot) {
+      const minCos = Math.cos((8 * Math.PI) / 180);
+      let bestAssistDot = minCos;
+      let assistBot: CombatTarget | null = null;
+      let assistDist = bestDist;
+      for (let i = 0; i < enemies.length; i++) {
+        const bot = enemies[i];
+        if (bot.calmed) continue;
+        const dx = bot.x - rayOrigin.x;
+        const dy = bot.y + 0.72 - rayOrigin.y;
+        const dz = bot.z - rayOrigin.z;
+        const dist = Math.hypot(dx, dy, dz);
+        if (dist < 0.5 || dist > bestDist) continue;
+        const dot = (dx * _camDir.x + dy * _camDir.y + dz * _camDir.z) / dist;
+        if (dot > bestAssistDot) {
+          bestAssistDot = dot;
+          assistBot = bot;
+          assistDist = dist;
+        }
+      }
+      if (assistBot) {
+        hitBot = assistBot;
+        bestDist = assistDist;
+        didHitSurface = false;
+        _camDir.set(
+          assistBot.x - rayOrigin.x,
+          assistBot.y + 0.72 - rayOrigin.y,
+          assistBot.z - rayOrigin.z
+        ).normalize();
         _hitNormal.copy(_camDir).negate();
       }
     }

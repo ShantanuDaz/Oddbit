@@ -172,8 +172,27 @@ export const E1_SOL_DOWNTOWN: SectorBlueprint = {
     b('e1-sw-west-1', 'Bayside Bookshop', 'Sunbeam Boulevard', -48, 22, 14, 12, 10, Math.PI, 'loja_simples.glb', '#F2B84B', '#FFF5E2', 'Secondhand maps and travel journals near the bay steps.'),
     b('e1-sw-west-2', 'Coral Corner', 'Sunbeam Boulevard', -68, 22, 14, 12, 11, Math.PI, 'casa_media.glb', '#E07A8C', '#FFF3EA', 'Bayfront townhouse framed by turquoise water views.'),
 
-    // === SE Block (Lantern Alley South & Vehicle Bay) ===
-    b('e1-se-corner', 'Amber Corner', 'Fountain Square', 28, 22, 15, 13, 14, Math.PI, 'predio_misto.glb', '#F29E4C', '#FFF5E6', 'Bookshop and upstairs studio overlooking Sunbeam Boulevard.'),
+    // === SE Block (Sky-Rail Rush Arcade, Lantern Alley South & Vehicle Bay) ===
+    b(
+      'e1-sky-rail-arcade',
+      'Sky-Rail Rush Arcade',
+      'Fountain Square',
+      28,
+      22,
+      15,
+      13,
+      14,
+      Math.PI,
+      'predio_misto.glb',
+      '#22D3EE',
+      '#FFF8E7',
+      'Bright turquoise-and-gold neon arcade off Fountain Square housing Sky-Rail Rush, a 3-lane co-op monorail runner!',
+      {
+        kind: 'enterable-interior',
+        interiorId: 'sky-rail-arcade',
+        tags: ['arcade', 'minigame', 'interior', 'sky-rail'],
+      },
+    ),
     b('e1-se-south-1', 'Honeycomb Flats', 'Clockwork Avenue', 28, 44, 15, 14, 17, -Math.PI / 2, 'predio_apartamentos.glb', '#FFB703', '#FFF4DC', 'Sun-drenched flats with stepped cream facades.'),
     b('e1-se-south-2', 'Southgate House', 'Clockwork Avenue', 28, 66, 15, 13, 12, -Math.PI / 2, 'casa_sobrado.glb', '#E88D67', '#FAF2E6', 'Townhouse flanking the southern gate to Arch Bridge.'),
     b('e1-se-east-1', 'Lantern Nook', 'Lantern Alley', 72, 22, 14, 12, 10, Math.PI, 'casa_simples.glb', '#72D6B8', '#F8F4EC', 'Compact courtyard home inside Lantern Alley.'),

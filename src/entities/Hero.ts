@@ -13,22 +13,20 @@ import {
 import { combatVisualConfig } from '../combat/combatVisualConfig';
 import { CONTROLLER_CONFIG } from '../controls/ControllerConfig';
 import { PlayerLocomotion, type LocomotionResult } from '../controls/PlayerLocomotion';
-import type { HeadStyle, HeroConfig, Vec3, WalkableZone } from '../core/types';
-import type { HeroProfile } from '../state/journeyDb';
-import { CharacterFactory, type HeroRig } from './CharacterFactory';
-
-function mapHoodToHeadStyle(hood: HeroProfile['hoodStyle']): HeadStyle {
-  if (hood === 'crown') return 'BotanistHat';
-  if (hood === 'cowl') return 'Goggles';
-  return 'Hood';
-}
+import type { HeroConfig, Vec3, WalkableZone } from '../core/types';
+import type { HeroProfile } from '../storage/OddbitDB';
+import { DEFAULT_HERO_APPEARANCE, type HeroAppearance } from './hero/HeroAppearance';
+import type { FaceExpression } from './hero/HeroHeadFeatures';
+import { buildJetpackGroup, type JetpackRig } from './hero/HeroJetpack';
+import { buildHeroRig, type SculptedHeroRig } from './hero/HeroRig';
 
 export class Hero {
   public readonly group = new THREE.Group();
   public readonly visual = new THREE.Group();
   public readonly shadow: THREE.Mesh;
 
-  private rig!: HeroRig;
+  private rig!: SculptedHeroRig;
+  private jetpackRig: JetpackRig | null = null;
   private walkCycle = 0;
   private idleTime = 0;
   private stepDustTimer = 0;
@@ -95,13 +93,14 @@ export class Hero {
   constructor(config?: HeroConfig) {
     const defaultCfg: HeroConfig = config ?? {
       id: 'local-hero',
-      name: 'Lyra',
+      name: DEFAULT_HERO_APPEARANCE.displayName,
       resonanceColor: '#2EE6D6',
-      cloakColor: '#E85D4A',
+      cloakColor: DEFAULT_HERO_APPEARANCE.tunicColor,
       playerIndex: 0,
       outfitType: 'Poncho',
-      headStyle: 'Hood',
+      headStyle: 'Crop',
       weaponConduit: 'Staff',
+      heroAppearance: DEFAULT_HERO_APPEARANCE,
     };
     this.buildRig(defaultCfg);
     this.group.add(this.visual);
@@ -111,8 +110,20 @@ export class Hero {
   private buildRig(config: HeroConfig): void {
     if (this.rig) {
       this.visual.remove(this.rig.root);
+      this.rig.dispose();
     }
-    this.rig = CharacterFactory.createHero(config);
+    if (this.jetpackRig) {
+      this.jetpackRig.dispose();
+      this.jetpackRig = null;
+    }
+    const appearance: HeroAppearance = config.heroAppearance ?? {
+      ...DEFAULT_HERO_APPEARANCE,
+      displayName: config.name || DEFAULT_HERO_APPEARANCE.displayName,
+      tunicColor: config.cloakColor || DEFAULT_HERO_APPEARANCE.tunicColor,
+    };
+    this.rig = buildHeroRig(appearance);
+    this.rig.resonanceMat.color.set(config.resonanceColor || '#2EE6D6');
+    this.rig.resonanceMat.emissive.set(config.resonanceColor || '#2EE6D6');
     // Keep ground shadow managed by Hero for jump projection
     this.rig.shadowDisc.visible = false;
     this.visual.add(this.rig.root);
@@ -133,6 +144,25 @@ export class Hero {
         }
       }
     });
+  }
+
+  public applyAppearance(appearance: HeroAppearance, resonanceColor = '#2EE6D6'): void {
+    this.buildRig({
+      id: 'local-hero',
+      name: appearance.displayName,
+      resonanceColor,
+      cloakColor: appearance.tunicColor,
+      playerIndex: 0,
+      outfitType: 'Poncho',
+      headStyle: 'Crop',
+      weaponConduit: 'Staff',
+      heroAppearance: appearance,
+    });
+  }
+
+  public dispose(): void {
+    if (this.rig) this.rig.dispose();
+    if (this.jetpackRig) this.jetpackRig.dispose();
   }
 
   public getChestCrystal(): THREE.Object3D {
@@ -207,88 +237,15 @@ export class Hero {
   }
 
   private attachJetpack(): void {
-    const pack = new THREE.Group();
-    pack.position.set(0, 0.21, -0.2);
-
-    const hullMat = new THREE.MeshStandardMaterial({ color: 0xe6e8ec, roughness: 0.38, metalness: 0.25 });
-    const trimMat = new THREE.MeshStandardMaterial({ color: 0x26323f, roughness: 0.42, metalness: 0.6 });
-    const nozzleMat = new THREE.MeshStandardMaterial({
-      color: 0x2ee6d6,
-      emissive: 0x2ee6d6,
-      emissiveIntensity: 0.85,
-      roughness: 0.2,
-    });
-    this.jetpackNozzleMat = nozzleMat;
-
-    const core = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.26, 0.1), hullMat);
-    pack.add(core);
-    const band = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.05, 0.11), trimMat);
-    band.position.y = 0.04;
-    pack.add(band);
-
-    const podGeo = new THREE.CylinderGeometry(0.055, 0.068, 0.28, 10);
-    const nozzleGeo = new THREE.CylinderGeometry(0.052, 0.042, 0.06, 10);
-    // Layered flame cones anchored at y = 0 (nozzle tip) extending downward along -Y
-    const outerFlameGeo = new THREE.ConeGeometry(0.062, 0.44, 10);
-    outerFlameGeo.rotateX(Math.PI);
-    outerFlameGeo.translate(0, -0.22, 0);
-    const outerFlameMat = new THREE.MeshBasicMaterial({
-      color: 0xff9d2e,
-      transparent: true,
-      opacity: 0.9,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-    this.jetpackOuterFlameMat = outerFlameMat;
-
-    const innerFlameGeo = new THREE.ConeGeometry(0.032, 0.28, 8);
-    innerFlameGeo.rotateX(Math.PI);
-    innerFlameGeo.translate(0, -0.14, 0);
-    const innerFlameMat = new THREE.MeshBasicMaterial({
-      color: 0xe6ffff,
-      transparent: true,
-      opacity: 0.96,
-      blending: THREE.AdditiveBlending,
-      depthWrite: false,
-    });
-
-    for (const side of [-1, 1]) {
-      const x = side * 0.125;
-      const pod = new THREE.Mesh(podGeo, trimMat);
-      pod.position.set(x, -0.01, -0.02);
-      pack.add(pod);
-
-      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.055, 8, 6), hullMat);
-      cap.position.set(x, 0.13, -0.02);
-      pack.add(cap);
-
-      const nozzle = new THREE.Mesh(nozzleGeo, nozzleMat);
-      nozzle.position.set(x, -0.17, -0.02);
-      pack.add(nozzle);
-
-      const nozzleTip = new THREE.Object3D();
-      nozzleTip.position.set(x, -0.2, -0.02);
-      pack.add(nozzleTip);
-
-      const flameGroup = new THREE.Group();
-      flameGroup.position.set(x, -0.2, -0.02);
-      const outerCone = new THREE.Mesh(outerFlameGeo, outerFlameMat);
-      const innerCone = new THREE.Mesh(innerFlameGeo, innerFlameMat);
-      flameGroup.add(outerCone, innerCone);
-      flameGroup.scale.setScalar(0.001);
-      flameGroup.visible = false;
-      pack.add(flameGroup);
-
-      if (side < 0) {
-        this.jetpackLeftFlame = flameGroup;
-        this.jetpackLeftNozzle = nozzleTip;
-      } else {
-        this.jetpackRightFlame = flameGroup;
-        this.jetpackRightNozzle = nozzleTip;
-      }
-    }
-
-    this.rig.torso.add(pack);
+    const jp = buildJetpackGroup();
+    this.jetpackRig = jp;
+    this.jetpackNozzleMat = jp.nozzleMat;
+    this.jetpackOuterFlameMat = jp.outerFlameMat;
+    this.jetpackLeftFlame = jp.leftFlame;
+    this.jetpackRightFlame = jp.rightFlame;
+    this.jetpackLeftNozzle = jp.leftNozzle;
+    this.jetpackRightNozzle = jp.rightNozzle;
+    this.rig.torso.add(jp.group);
   }
 
   public setActiveWeapon(weapon: 'gun' | 'sword'): void {
@@ -361,7 +318,7 @@ export class Hero {
 
   public applyProfile(profile: HeroProfile, playerIndex = 0): void {
     const legacyTeal = profile.cloakColor.toLowerCase() === '#3ecfb2';
-    const cloakColor = legacyTeal ? '#E85D4A' : profile.cloakColor;
+    const cloakColor = legacyTeal ? '#2E9E6B' : profile.cloakColor;
     const glowColor =
       profile.glowColor.toLowerCase() === '#5ef2ff' ? '#2EE6D6' : profile.glowColor;
 
@@ -372,10 +329,14 @@ export class Hero {
       cloakColor: cloakColor || undefined,
       playerIndex,
       outfitType: 'Poncho',
-      headStyle: mapHoodToHeadStyle(profile.hoodStyle),
+      headStyle: 'Crop',
       weaponConduit: 'Staff',
+      heroAppearance: profile.heroAppearance ?? {
+        ...DEFAULT_HERO_APPEARANCE,
+        displayName: profile.name || DEFAULT_HERO_APPEARANCE.displayName,
+        tunicColor: cloakColor || DEFAULT_HERO_APPEARANCE.tunicColor,
+      },
     });
-    this.rig.tunicMat.color.set(profile.tunicColor || '#F5EFE6');
   }
 
   public spawnAt(pos: Vec3): void {
@@ -502,12 +463,12 @@ export class Hero {
     if (canThrust) {
       this.isJetpackThrusting = true;
       this.jetpackFuel = Math.max(0, this.jetpackFuel - dt / 12.0);
-      // Upward thrust counters gravity and smoothly climbs up to 9.5 m/s
-      this.vel.y = Math.min(9.5, this.vel.y + (Math.abs(cfg.gravity) + 14.5) * dt);
-      // Gentle forward glide surge while thrusting
+      // Punchy upward thrust so one tank effortlessly clears 2–3 story downtown roofs
+      this.vel.y = Math.min(12.0, this.vel.y + (Math.abs(cfg.gravity) + 19.5) * dt);
+      // Smooth forward glide surge while thrusting
       if (Math.hypot(locomotion.moveX, locomotion.moveZ) > 0.1) {
-        this.vel.x += locomotion.moveX * 7.5 * dt;
-        this.vel.z += locomotion.moveZ * 7.5 * dt;
+        this.vel.x += locomotion.moveX * 9.5 * dt;
+        this.vel.z += locomotion.moveZ * 9.5 * dt;
       }
     } else {
       this.isJetpackThrusting = false;
@@ -694,35 +655,37 @@ export class Hero {
       this.rig.bodyPivot.position.y = 0.36 + Math.abs(Math.sin(this.walkCycle)) * 0.055;
       this.rig.headPivot.rotation.x += (0.06 - this.rig.headPivot.rotation.x) * Math.min(1, 10 * dt);
 
-      // 3-segment scarf trailing behind velocity
+      // Hair & 3-segment scarf trailing behind velocity
+      this.rig.hairSwayPivot.rotation.x += (0.28 + Math.sin(this.walkCycle * 2) * 0.09 - this.rig.hairSwayPivot.rotation.x) * Math.min(1, 12 * dt);
       for (let i = 0; i < this.rig.scarfSegments.length; i++) {
         const seg = this.rig.scarfSegments[i];
         const wave = Math.sin(this.walkCycle - i * 0.65) * 0.05;
         seg.position.x += (wave - seg.position.x) * Math.min(1, 12 * dt);
-        seg.position.y += (0.04 * i - seg.position.y) * Math.min(1, 10 * dt);
+        seg.position.y += (0.36 - i * 0.04 + Math.abs(wave) * 0.5 - seg.position.y) * Math.min(1, 10 * dt);
       }
     } else if (!this.grounded && (this.isJetpackThrusting || this.isJetpackBoosted)) {
-      // Dynamic superhero / jetpack hover pose
-      const poseBlend = 1 - Math.exp(-10 * dt);
-      const hoverBob = Math.sin(this.idleTime * 6.5) * 0.025;
-      // Legs tucked slightly back at staggered angles
-      this.rig.leftLegPivot.rotation.x += (0.42 + hoverBob * 2.2 - this.rig.leftLegPivot.rotation.x) * poseBlend;
-      this.rig.rightLegPivot.rotation.x += (0.18 - hoverBob * 1.8 - this.rig.rightLegPivot.rotation.x) * poseBlend;
-      // Arms swept slightly back/out for balance (gun aiming overrides right arm below)
+      // Exaggerated superhero / rocket-pack hover pose
+      const poseBlend = 1 - Math.exp(-12 * dt);
+      const hoverBob = Math.sin(this.idleTime * 6.5) * 0.03;
+      // Legs clearly tucked backward/bent at staggered angles (~35° left, ~25° right)
+      this.rig.leftLegPivot.rotation.x += (0.62 + hoverBob * 2.2 - this.rig.leftLegPivot.rotation.x) * poseBlend;
+      this.rig.rightLegPivot.rotation.x += (0.42 - hoverBob * 1.8 - this.rig.rightLegPivot.rotation.x) * poseBlend;
+      // Arms swept clearly back/out for unmistakable flight silhouette
       if (!this.isAimingGun && this.activeWeapon !== 'gun') {
-        this.rig.leftArmPivot.rotation.x += (0.38 - this.rig.leftArmPivot.rotation.x) * poseBlend;
-        this.rig.leftArmPivot.rotation.z += (0.34 - this.rig.leftArmPivot.rotation.z) * poseBlend;
-        this.rig.rightArmPivot.rotation.x += (0.34 - this.rig.rightArmPivot.rotation.x) * poseBlend;
-        this.rig.rightArmPivot.rotation.z += (-0.34 - this.rig.rightArmPivot.rotation.z) * poseBlend;
+        this.rig.leftArmPivot.rotation.x += (0.52 - this.rig.leftArmPivot.rotation.x) * poseBlend;
+        this.rig.leftArmPivot.rotation.z += (0.48 - this.rig.leftArmPivot.rotation.z) * poseBlend;
+        this.rig.rightArmPivot.rotation.x += (0.48 - this.rig.rightArmPivot.rotation.x) * poseBlend;
+        this.rig.rightArmPivot.rotation.z += (-0.48 - this.rig.rightArmPivot.rotation.z) * poseBlend;
       }
-      this.rig.bodyPivot.position.y += (0.39 + hoverBob - this.rig.bodyPivot.position.y) * poseBlend;
-      this.rig.headPivot.rotation.x += (-0.18 - this.rig.headPivot.rotation.x) * poseBlend;
-      // Scarf billows fast behind the hero in flight
+      this.rig.bodyPivot.position.y += (0.42 + hoverBob - this.rig.bodyPivot.position.y) * poseBlend;
+      this.rig.headPivot.rotation.x += (-0.28 - this.rig.headPivot.rotation.x) * poseBlend;
+      // Hair & scarf billow fast behind the hero in flight
+      this.rig.hairSwayPivot.rotation.x += (0.62 + Math.sin(this.idleTime * 20) * 0.1 - this.rig.hairSwayPivot.rotation.x) * Math.min(1, 16 * dt);
       for (let i = 0; i < this.rig.scarfSegments.length; i++) {
         const seg = this.rig.scarfSegments[i];
         const wave = Math.sin(this.idleTime * 18 - i * 0.9) * 0.075;
         seg.position.x += (wave - seg.position.x) * Math.min(1, 16 * dt);
-        seg.position.y += (0.06 * i + 0.03 - seg.position.y) * Math.min(1, 12 * dt);
+        seg.position.y += (0.39 + i * 0.02 - seg.position.y) * Math.min(1, 12 * dt);
       }
     } else {
       const relax = Math.min(1, 10 * dt);
@@ -733,14 +696,22 @@ export class Hero {
       this.rig.rightArmPivot.rotation.x *= 1 - relax;
       this.rig.leftArmPivot.rotation.z *= 1 - relax;
       this.rig.rightArmPivot.rotation.z *= 1 - relax;
-      this.rig.bodyPivot.position.y += (0.36 + idleBob - this.rig.bodyPivot.position.y) * relax;
+      this.rig.bodyPivot.position.y += (0.38 + idleBob - this.rig.bodyPivot.position.y) * relax;
       this.rig.headPivot.rotation.x += (idleBob * 1.5 - this.rig.headPivot.rotation.x) * relax;
+      this.rig.hairSwayPivot.rotation.x += (Math.sin(this.idleTime * 1.8) * 0.04 - this.rig.hairSwayPivot.rotation.x) * relax;
       for (let i = 0; i < this.rig.scarfSegments.length; i++) {
         const seg = this.rig.scarfSegments[i];
-        seg.position.x *= 1 - relax;
-        seg.position.y += (-i * 0.05 - seg.position.y) * relax;
+        seg.position.x += (0.04 - seg.position.x) * relax;
+        seg.position.y += (0.36 - i * 0.045 - seg.position.y) * relax;
       }
     }
+
+    // Update animated 2D Canvas face expression & natural blink
+    let faceExpr: FaceExpression = 'idle';
+    if (this.invulnTimer > 0.3) faceExpr = 'hurt';
+    else if (this.isAimingGun || this.swordSwingTimer > 0) faceExpr = 'focused';
+    else if (this.isJetpackThrusting || this.isJetpackBoosted) faceExpr = 'happy';
+    this.rig.updateExpression(dt, faceExpr);
 
     // Smooth stance blend (~120ms raise/holster instead of popping instantly)
     const blendAlpha = 1 - Math.exp(-combatVisualConfig.laser.stanceBlendSpeed * dt);
@@ -862,10 +833,11 @@ export class Hero {
       this.rig.bodyPivot.rotation.x += 18 * dt;
       this.flightRoll += (0 - this.flightRoll) * damp;
     } else if (!this.grounded && (this.isJetpackThrusting || this.isJetpackBoosted)) {
-      // Forward pitch 18°–26° (0.31–0.45 rad) scaled by horizontal speed; subtle hover pitch straight up
-      const forwardRatio = Math.min(1, speedXZ / 7.0);
-      const targetPitch = this.isJetpackBoosted ? 0.46 : 0.08 + forwardRatio * 0.34;
-      const targetRoll = THREE.MathUtils.clamp(-turnRate * 0.085, -0.245, 0.245);
+      // Clear forward pitch 22°–30° (0.38–0.52 rad) moving horizontally; gentle 8° (0.14 rad) hovering
+      const forwardRatio = Math.min(1, speedXZ / 6.5);
+      const targetPitch = this.isJetpackBoosted ? 0.56 : 0.14 + forwardRatio * 0.38;
+      // Roll bank up to ±16° (±0.28 rad) into turns
+      const targetRoll = THREE.MathUtils.clamp(-turnRate * 0.105, -0.28, 0.28);
       this.rig.bodyPivot.rotation.x += (targetPitch - this.rig.bodyPivot.rotation.x) * damp;
       this.flightRoll += (targetRoll - this.flightRoll) * damp;
     } else {
@@ -912,17 +884,17 @@ export class Hero {
       this.jetpackRightFlame.visible = showFlame;
 
       if (showFlame) {
-        const flickerL = 0.86 + Math.abs(Math.sin(this.idleTime * 48)) * 0.48;
-        const flickerR = 0.84 + Math.abs(Math.sin(this.idleTime * 53 + 1.4)) * 0.5;
-        const widthPulse = 0.92 + Math.sin(this.idleTime * 36) * 0.12;
+        const flickerL = 0.85 + Math.abs(Math.sin(this.idleTime * 52)) * 0.5;
+        const flickerR = 0.85 + Math.abs(Math.sin(this.idleTime * 58 + 1.4)) * 0.5;
+        const widthPulse = 0.94 + Math.sin(this.idleTime * 38) * 0.14;
         const s = this.jetpackFlameScale;
-        this.jetpackLeftFlame.scale.set(widthPulse * Math.min(1.25, s), s * flickerL, widthPulse * Math.min(1.25, s));
-        this.jetpackRightFlame.scale.set(widthPulse * Math.min(1.25, s), s * flickerR, widthPulse * Math.min(1.25, s));
+        this.jetpackLeftFlame.scale.set(widthPulse * Math.min(1.3, s), s * flickerL, widthPulse * Math.min(1.3, s));
+        this.jetpackRightFlame.scale.set(widthPulse * Math.min(1.3, s), s * flickerR, widthPulse * Math.min(1.3, s));
         if (this.jetpackOuterFlameMat) {
-          this.jetpackOuterFlameMat.color.setHex(this.isJetpackBoosted ? 0xffd25a : 0xff9429);
+          this.jetpackOuterFlameMat.color.setHex(this.isJetpackBoosted ? 0xffd25a : 0xff6b2b);
         }
-        this.jetpackNozzleMat.emissive.setHex(this.isJetpackBoosted ? 0xffe07a : 0xffa838);
-        this.jetpackNozzleMat.emissiveIntensity = this.isJetpackBoosted ? 3.2 : 2.4;
+        this.jetpackNozzleMat.emissive.setHex(this.isJetpackBoosted ? 0xfff08a : 0xff8c42);
+        this.jetpackNozzleMat.emissiveIntensity = this.isJetpackBoosted ? 3.5 : 2.8;
       } else {
         this.jetpackNozzleMat.emissive.setHex(this.jetpackFuel > 0.25 ? 0x2ee6d6 : 0xff5a4e);
         this.jetpackNozzleMat.emissiveIntensity = 0.75;

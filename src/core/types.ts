@@ -1,3 +1,5 @@
+import type { HeroAppearance } from '../entities/hero/HeroAppearance';
+
 export interface Vec3 {
   x: number;
   y: number;
@@ -17,6 +19,7 @@ export interface HeroConfig {
   outfitType: OutfitType;
   headStyle: HeadStyle;
   weaponConduit: WeaponConduit;
+  heroAppearance?: HeroAppearance;
 }
 
 export interface PlatformDef {

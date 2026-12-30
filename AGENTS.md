@@ -74,3 +74,7 @@ Every planet MUST be physically solid—never ship decorative meshes that player
   3. **Stage 3 — Street & Building Metadata (`sectors/<id>/blueprint.ts`):** Specify named streets, building coordinates, dimensions (`width`/`depth`/`height`), `assetLane` (`sculta` | `cc0-pack` | `procedural`), `collision`, and `interiorId` (for enterable pocket interiors via `InteriorLoader.ts`).
   4. **3D Sector Build:** Stream sectors with `SectorStreamer.ts` and read exact coordinates, dimensions, and metadata from `sectors/<id>/blueprint.ts`—**never** hardcode building/street positions in 3D builders.
 - **Unbuilt Sectors:** Leave unbuilt sectors marked `buildStatus: 'under-development'` so `SectorStreamer.buildUnderDevelopmentPlaceholder()` displays stylized striped road barriers and a floating `"UNDER DEVELOPMENT"` holo-sign.
+
+## UI/UX & Mobile Navigation Rule
+
+- **Global Mobile Back Navigation Rule:** Every modal, drawer, overlay, mini-game menu, shop, and sub-screen MUST include the shared `<BackButton />` (`← Back`) in its top-left header so mobile players can always navigate backward cleanly without relying on `Esc` or tiny `×` icons. Never use multi-column SaaS forms—prefer playful 2-step game mode tiles.

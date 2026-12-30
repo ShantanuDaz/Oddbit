@@ -239,20 +239,20 @@ export class ParticleSystem {
   public spawnJetpackExhaust(x: number, y: number, z: number, isBoosted = false): void {
     const sparkColor = this.jetSparkColor;
     let sparksSpawned = 0;
-    for (let i = 0; i < this.sparks.length && sparksSpawned < 2; i++) {
+    for (let i = 0; i < this.sparks.length && sparksSpawned < 3; i++) {
       const s = this.sparks[i];
       if (s.active) continue;
-      const warm = Math.random() > 0.35;
-      sparkColor.setHex(isBoosted ? (warm ? 0xffd266 : 0x9cf7ff) : warm ? 0xffa838 : 0x5ef2ff);
+      const warm = Math.random() > 0.2;
+      sparkColor.setHex(isBoosted ? (warm ? 0xffd25a : 0xfff3b0) : warm ? 0xff7b2e : 0xffb347);
       s.active = true;
-      s.x = x + (Math.random() - 0.5) * 0.06;
+      s.x = x + (Math.random() - 0.5) * 0.08;
       s.y = y;
-      s.z = z + (Math.random() - 0.5) * 0.06;
-      s.vx = (Math.random() - 0.5) * 0.9;
-      s.vy = -(3.2 + Math.random() * (isBoosted ? 2.6 : 1.5));
-      s.vz = (Math.random() - 0.5) * 0.9;
+      s.z = z + (Math.random() - 0.5) * 0.08;
+      s.vx = (Math.random() - 0.5) * 1.1;
+      s.vy = -(3.8 + Math.random() * (isBoosted ? 3.0 : 1.8));
+      s.vz = (Math.random() - 0.5) * 1.1;
       s.life = 0;
-      s.maxLife = 0.22 + Math.random() * 0.12;
+      s.maxLife = 0.26 + Math.random() * 0.14;
       this.sparkMesh.setColorAt(i, sparkColor);
       sparksSpawned += 1;
     }

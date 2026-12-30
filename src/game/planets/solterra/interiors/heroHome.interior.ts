@@ -278,7 +278,7 @@ export function createHeroHomeInteriorDefinition(
             y: 0,
             z: mirrorZ,
             radius: 2.5,
-            label: 'Customize Outfit (E)',
+            label: 'Customize Hero (E)',
             onInteract: () => actions.onOpenCustomizer(),
           },
           {

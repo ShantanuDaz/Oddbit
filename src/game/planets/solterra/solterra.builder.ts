@@ -115,17 +115,35 @@ export function buildSolterraE1(def: LevelDefinition, parent: THREE.Group): Load
     return npc;
   });
 
-  // Light flock of sunny coastal birds circling high above rooftops
-  const birds: Bird[] = [];
-  for (let i = 0; i < 10; i++) {
-    const a = (i / 10) * Math.PI * 2;
-    const r = 28 + (i % 3) * 18;
-    const bx = Math.cos(a) * r;
-    const bz = Math.sin(a) * r;
-    const bird = new Bird(bx, 18 + (i % 4) * 3, bz, HARBOR_GULL_PALETTE[i % HARBOR_GULL_PALETTE.length]);
+  // Grounded neighborhood flock perched around Fountain Square & nearby sidewalks
+  const birdSpots: ReadonlyArray<{ x: number; z: number; y: number }> = [
+    // Spawn sidewalks right in view of the player
+    { x: -10.2, z: 29.5, y: 0.18 },
+    { x: 10.2, z: 27.5, y: 0.18 },
+    { x: -10.8, z: 24.5, y: 0.18 },
+    { x: 10.8, z: 22.8, y: 0.18 },
+    // Fountain Square plaza apron (clear of the 10.5m fountain basin)
+    { x: -13.5, z: 7.5, y: 0.08 },
+    { x: 13.8, z: 6.2, y: 0.08 },
+    { x: -12.5, z: -10.0, y: 0.08 },
+    { x: 12.8, z: -9.5, y: 0.08 },
+    // Sunbeam Boulevard open sidewalks
+    { x: -26.5, z: 10.5, y: 0.18 },
+    { x: 26.5, z: -10.5, y: 0.18 },
+  ];
+  const birds: Bird[] = birdSpots.map((spot, i) => {
+    const by = Math.max(spot.y, getE1Height(spot.x, spot.z));
+    const bird = new Bird(
+      spot.x,
+      by,
+      spot.z,
+      HARBOR_GULL_PALETTE[i % HARBOR_GULL_PALETTE.length],
+      false,
+      i,
+    );
     parent.add(bird.group, bird.shadow);
-    birds.push(bird);
-  }
+    return bird;
+  });
 
   // Register Hero's Terrace Home pocket interior
   const heroHomeInterior = createHeroHomeInteriorDefinition(
@@ -221,6 +239,17 @@ export function buildSolterraE1(def: LevelDefinition, parent: THREE.Group): Load
           });
         },
       },
+      {
+        x: e1.skyRailArcadeDoorPos.x,
+        y: e1.skyRailArcadeDoorPos.y,
+        z: e1.skyRailArcadeDoorPos.z,
+        radius: 3.6,
+        label: 'Enter Sky-Rail Rush (E)',
+        onInteract: (audio) => {
+          audio.playSunbitChime(3);
+          EventBus.emit('SKYRAIL_OPEN');
+        },
+      },
     ],
     onVisualUpdate: (_dt, elapsed, nightFactor) => {
       // Animate sunbeam shafts & grass tuft sway cleanly with time of day
@@ -244,8 +273,12 @@ export function buildSolterraE1(def: LevelDefinition, parent: THREE.Group): Load
         m.scale.setScalar(1.0 - cycle * 0.55);
       }
 
-      // Gentle pulse on Hero's Terrace Home doorway beacon
+      // Update collectible Sunbit coins (zero allocations)
+      e1.sunbits.update(elapsed, heroPosUniform.value);
+
+      // Gentle pulse on doorway beacons
       e1.heroHomeBeaconMat.emissiveIntensity = 1.15 + Math.sin(elapsed * 2.8) * 0.35;
+      e1.skyRailBeaconMat.emissiveIntensity = 1.25 + Math.sin(elapsed * 3.6) * 0.45;
     },
   };
 }

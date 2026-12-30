@@ -28,18 +28,23 @@ import {
 } from './props';
 
 import { buildE1StreetDressing, type E1DressingRefs } from './dressing';
+import { buildSkyRailArcadeFacade, getE1SunbitSpawns } from './arcadeFacade';
+import { SunbitsSystem } from '../../../../world/SunbitsSystem';
 
 export interface E1BuildResult {
   colliders: SolidCollider[];
   solidTargets: THREE.Object3D[];
   toys: InteractiveToysSystem;
+  sunbits: SunbitsSystem;
   lampMats: THREE.MeshStandardMaterial[];
   fountain: FountainAnimRefs;
   sunbeams: SunbeamCluster;
   dressing: E1DressingRefs;
   heroHomeDoorPos: { x: number; y: number; z: number };
   gearWorkshopDoorPos: { x: number; y: number; z: number };
+  skyRailArcadeDoorPos: { x: number; y: number; z: number };
   heroHomeBeaconMat: THREE.MeshStandardMaterial;
+  skyRailBeaconMat: THREE.MeshStandardMaterial;
   worldOriginOffset: { x: number; z: number };
 }
 
@@ -319,7 +324,9 @@ export function buildE1SolDowntown(
   // Door positions are placed 2.0m outside each building's front SolidCollider face.
   const heroHomeDoorPos = { x: -62, y: getE1Height(-62, -55), z: -55 };
   const gearWorkshopDoorPos = { x: 18.5, y: getE1Height(18.5, -22), z: -22 };
+  const skyRailArcadeDoorPos = { x: 28, y: getE1Height(28, 13.5), z: 13.5 };
   let heroHomeBeaconMat = new THREE.MeshStandardMaterial({ color: 0xffc857 });
+  let skyRailBeaconMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee });
 
   const tmpBox = new THREE.Box3();
   const tmpSize = new THREE.Vector3();
@@ -383,6 +390,18 @@ export function buildE1SolDowntown(
       gearWorkshopDoorPos.y = ly;
       gearWorkshopDoorPos.z = lz;
       makeDoorBeacon(parent, gearWorkshopDoorPos.x, gearWorkshopDoorPos.y, gearWorkshopDoorPos.z, 0x48bfe3);
+    } else if (ent.id === 'e1-sky-rail-arcade') {
+      skyRailArcadeDoorPos.x = lx;
+      skyRailArcadeDoorPos.y = ly;
+      skyRailArcadeDoorPos.z = lz - ent.depth * 0.5 - 2.0;
+      skyRailBeaconMat = makeDoorBeacon(
+        parent,
+        skyRailArcadeDoorPos.x,
+        skyRailArcadeDoorPos.y,
+        skyRailArcadeDoorPos.z,
+        0x22d3ee,
+      );
+      buildSkyRailArcadeFacade(parent, lx, ly, lz, ent.width, ent.depth, lampMats);
     }
 
     const modelUrl = ent.assetRef ? `/${ent.assetRef.replace(/^public\//, '')}` : null;
@@ -431,17 +450,24 @@ export function buildE1SolDowntown(
   );
   parent.add(sunbeams.group);
 
+  // 7. Collectible 3D Sunbit coins across Fountain Square, Jump Pad arc & rooftops
+  const sunbits = new SunbitsSystem(getE1SunbitSpawns());
+  parent.add(sunbits.group);
+
   return {
     colliders,
     solidTargets,
     toys,
+    sunbits,
     lampMats,
     fountain,
     sunbeams,
     dressing,
     heroHomeDoorPos,
     gearWorkshopDoorPos,
+    skyRailArcadeDoorPos,
     heroHomeBeaconMat,
+    skyRailBeaconMat,
     worldOriginOffset: { x: cx, z: cz },
   };
 }

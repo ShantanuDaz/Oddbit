@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="skyBg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#22C7DC" />
+      <stop offset="55%" stop-color="#0E84B0" />
+      <stop offset="100%" stop-color="#094D78" />
+    </linearGradient>
+    <radialGradient id="sunHalo" cx="50%" cy="48%" r="46%">
+      <stop offset="0%" stop-color="#FFF4C2" stop-opacity="0.48" />
+      <stop offset="65%" stop-color="#38D4E8" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#094D78" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="oceanGrad" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#4EE4F5" />
+      <stop offset="55%" stop-color="#14A3C7" />
+      <stop offset="100%" stop-color="#0A5C84" />
+    </radialGradient>
+    <linearGradient id="goldRing" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FFE58F" />
+      <stop offset="50%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#D97706" />
+    </linearGradient>
+    <linearGradient id="landGreen" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#6EE7A0" />
+      <stop offset="100%" stop-color="#26A665" />
+    </linearGradient>
+    <linearGradient id="landGold" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="100%" stop-color="#E5A93B" />
+    </linearGradient>
+    <clipPath id="globeClip">
+      <circle cx="256" cy="262" r="130" />
+    </clipPath>
+  </defs>
+
+  <!-- Full-bleed maskable background -->
+  <rect width="512" height="512" fill="url(#skyBg)" />
+  <circle cx="256" cy="252" r="230" fill="url(#sunHalo)" />
+
+  <!-- Subtle storybook star sparkles (inside maskable safe zone) -->
+  <path d="M112 118 L116 128 L126 132 L116 136 L112 146 L108 136 L98 132 L108 128 Z" fill="#FFF8DC" opacity="0.9" />
+  <path d="M402 120 L405 128 L413 131 L405 134 L402 142 L399 134 L391 131 L399 128 Z" fill="#FFF8DC" opacity="0.85" />
+  <circle cx="118" cy="382" r="6" fill="#FFE58F" opacity="0.75" />
+  <circle cx="394" cy="376" r="5" fill="#FFF8DC" opacity="0.7" />
+
+  <!-- Back arc of Solterra's Golden Orbital Ring -->
+  <g transform="rotate(-22 256 262)">
+    <path d="M 70 262 A 186 54 0 0 1 442 262" fill="none" stroke="#B45309" stroke-width="20" stroke-linecap="round" opacity="0.65" />
+    <path d="M 70 262 A 186 54 0 0 1 442 262" fill="none" stroke="url(#goldRing)" stroke-width="14" stroke-linecap="round" />
+  </g>
+
+  <!-- Mini Solterra Globe -->
+  <circle cx="256" cy="262" r="130" fill="url(#oceanGrad)" stroke="#E0F7FA" stroke-width="5" />
+  <g clip-path="url(#globeClip)">
+    <!-- NW & North-Central lush continents (Vespera + Aurelia) -->
+    <path d="M132 190 Q168 158 214 176 Q242 188 228 222 Q204 246 164 238 Q128 228 132 190 Z" fill="url(#landGreen)" stroke="#F6E5B2" stroke-width="5" />
+    <!-- East warm continent (Indoria + Coralia) -->
+    <path d="M274 166 Q324 156 364 196 Q386 232 352 266 Q312 280 284 252 Q258 226 274 166 Z" fill="url(#landGreen)" stroke="#F6E5B2" stroke-width="5" />
+    <!-- South-West golden-green island (Verdaia / Savanna) -->
+    <path d="M168 278 Q210 268 238 296 Q246 330 206 344 Q166 340 168 278 Z" fill="url(#landGold)" stroke="#FFF3C4" stroke-width="4" />
+    <!-- Southern snow cap (Cryosia) -->
+    <path d="M188 374 Q256 352 328 372 Q294 404 256 404 Q212 404 188 374 Z" fill="#F4FAFF" opacity="0.95" />
+    <!-- 3D vinyl-diorama crescent shadow & glossy highlight -->
+    <path d="M358 176 A132 132 0 0 1 174 366 A126 126 0 0 0 358 176 Z" fill="#073A57" opacity="0.34" />
+    <ellipse cx="206" cy="196" rx="44" ry="22" transform="rotate(-32 206 196)" fill="#FFFFFF" opacity="0.3" />
+  </g>
+
+  <!-- Front arc of Solterra's Golden Orbital Ring + Tiny Coral Spaceship -->
+  <g transform="rotate(-22 256 262)">
+    <path d="M 70 262 A 186 54 0 0 0 442 262" fill="none" stroke="#92400E" stroke-width="22" stroke-linecap="round" opacity="0.45" />
+    <path d="M 70 262 A 186 54 0 0 0 442 262" fill="none" stroke="url(#goldRing)" stroke-width="15" stroke-linecap="round" />
+    <path d="M 98 288 A 180 50 0 0 0 412 288" fill="none" stroke="#FEF9C3" stroke-width="4" stroke-linecap="round" opacity="0.85" />
+
+    <!-- Exhaust ribbon trailing behind spaceship -->
+    <path d="M 318 313 Q 352 310 378 299" fill="none" stroke="#FFFBEB" stroke-width="7" stroke-linecap="round" opacity="0.9" />
+    <!-- Chunky cute coral-orange Oddbit Spaceship -->
+    <g transform="translate(384 297) rotate(-18)">
+      <path d="M-24 -8 L-34 -18 L-16 -12 Z" fill="#E11D48" />
+      <path d="M-24 8 L-34 18 L-16 12 Z" fill="#E11D48" />
+      <path d="M-24 -10 Q4 -14 30 0 Q4 14 -24 10 Q-28 0 -24 -10 Z" fill="#FF6B3D" stroke="#FFF8EC" stroke-width="3.5" />
+      <path d="M12 -7 Q22 -4 30 0 Q22 4 12 7 Z" fill="#FFF8EC" />
+      <circle cx="-1" cy="0" r="6" fill="#38BDF8" stroke="#FFF8EC" stroke-width="2.5" />
+    </g>
+  </g>
+</svg>

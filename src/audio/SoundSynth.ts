@@ -650,6 +650,25 @@ export class AudioSynth {
     }
   }
 
+  /** Joyful ascending pentatonic chime for Sunbit coin pickups. */
+  public playSunbitChime(comboIndex = 0): void {
+    const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66];
+    const base = scale[comboIndex % scale.length];
+    this.playTone(base, base * 1.03, 0.13, 'triangle', 0.12, true);
+    this.playTone(base * 1.5, base * 1.52, 0.18, 'sine', 0.06, true);
+  }
+
+  /** Soft bouncy bonk when hitting an obstacle in Sky-Rail Rush. */
+  public playBonk(): void {
+    this.playTone(210, 72, 0.16, 'triangle', 0.18, false);
+    this.playTone(135, 55, 0.12, 'sawtooth', 0.07, false);
+  }
+
+  /** Crisp whoosh for lane switches & jumps. */
+  public playWhoosh(high = false): void {
+    this.playTone(high ? 320 : 210, high ? 620 : 120, 0.09, 'sine', 0.08, false);
+  }
+
   private playTone(
     freqStart: number,
     freqEnd: number,

@@ -1,13 +1,23 @@
+import { useState } from 'react';
 import {
+  Check,
+  Copy,
+  Crown,
   Eye,
-  Home,
+  LogOut,
   Play,
+  QrCode,
   RotateCcw,
   Settings,
+  Users,
   Volume2,
   VolumeX,
 } from 'lucide-react';
+import { buildInviteUrl } from '../../network/CoopProtocol';
+import { useGameStore } from '../../state/useGameStore';
 import { SettingsDrawer } from '../SettingsDrawer';
+import { BackButton } from '../common/BackButton';
+import { CrewQrCode } from '../common/CrewQrCode';
 
 interface PauseOverlayProps {
   fps: number;
@@ -31,16 +41,12 @@ const CONTROL_ITEMS = [
   { key: 'Space', label: 'Jump / Hold to Fly' },
   { key: 'Shift', label: 'Dash / Jet Surge' },
   { key: '1 / 2 / Q', label: 'Gun / Sword' },
+  { key: 'F1–F3', label: 'Wave / Cheer / Spin' },
   { key: 'E', label: 'Interact' },
   { key: 'V', label: '1st / 3rd Camera' },
-  { key: 'T', label: 'Time of Day' },
   { key: 'M', label: 'Planet Map' },
 ];
 
-/**
- * Stylized Pause menu hosting all utility controls moved out of the gameplay HUD:
- * Volume/Mute, Camera Toggle, Reset Position, Return to Lobby, and Controls Card.
- */
 export function PauseOverlay({
   fps,
   cameraMode,
@@ -57,12 +63,35 @@ export function PauseOverlay({
   onVolumeChange,
   onProfileChanged,
 }: PauseOverlayProps) {
+  const [copied, setCopied] = useState(false);
+  const [showQr, setShowQr] = useState(false);
+  const activeJourney = useGameStore((s) => s.activeJourney);
+  const coopPeers = useGameStore((s) => s.coopPeers);
+  const coopIsHost = useGameStore((s) => s.coopIsHost);
+  const heroDisplayName = useGameStore((s) => s.heroAppearance.displayName);
+
+  const handleCopyInvite = () => {
+    if (!activeJourney) return;
+    void navigator.clipboard?.writeText(buildInviteUrl(activeJourney.id));
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1800);
+  };
+
   return (
     <div className="lobby-overlay pause-overlay">
+      {settingsOpen ? (
+        <SettingsDrawer
+          onClose={onCloseSettings}
+          onProfileChanged={onProfileChanged}
+        />
+      ) : (
       <div className="pause-card">
-        <div className="pause-header">
-          <h2 className="pause-title">PAUSED</h2>
-          {import.meta.env.DEV && <span className="pause-fps-badge">{fps} FPS</span>}
+        <div className="storybook-mode-topbar" style={{ marginBottom: 6 }}>
+          <BackButton onClick={onResume} ariaLabel="Resume Game" />
+          <h2 className="pause-title" style={{ margin: 0 }}>PAUSED</h2>
+          <span className="storybook-topbar-spacer" style={{ textAlign: 'right' }}>
+            {import.meta.env.DEV && <span className="pause-fps-badge">{fps} FPS</span>}
+          </span>
         </div>
 
         <div className="pause-primary-actions">
@@ -76,7 +105,49 @@ export function PauseOverlay({
           </button>
         </div>
 
-        {/* Audio control moved out of top HUD */}
+        {activeJourney && (
+          <div className="pause-crew-card">
+            <div className="pause-crew-head">
+              <span className="pause-crew-title">
+                <Users size={14} /> {activeJourney.name} ({1 + coopPeers.length}/5)
+              </span>
+              {!activeJourney.privateOffline && (
+                <div className="pause-invite-actions">
+                  <button
+                    type="button"
+                    className={`pause-invite-btn secondary ${showQr ? 'active' : ''}`}
+                    onClick={() => setShowQr((v) => !v)}
+                    aria-label="Toggle invite QR code"
+                  >
+                    <QrCode size={13} />
+                    QR
+                  </button>
+                  <button type="button" className="pause-invite-btn" onClick={handleCopyInvite}>
+                    {copied ? <Check size={13} /> : <Copy size={13} />}
+                    {copied ? 'Copied!' : 'Copy Link'}
+                  </button>
+                </div>
+              )}
+            </div>
+            {showQr && !activeJourney.privateOffline && (
+              <div className="pause-qr-wrap">
+                <CrewQrCode value={buildInviteUrl(activeJourney.id)} size={140} label={`QR code to join ${activeJourney.name}`} />
+                <span className="crew-qr-caption">Friends can scan to drop in</span>
+              </div>
+            )}
+            <div className="pause-crew-pills">
+              <span className="pause-peer-chip">
+                {coopIsHost && <Crown size={11} />} {heroDisplayName} (You)
+              </span>
+              {coopPeers.map((peer) => (
+                <span key={peer.playerId} className="pause-peer-chip">
+                  {peer.isHost && <Crown size={11} />} {peer.displayName}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="pause-audio-row">
           <button
             type="button"
@@ -98,8 +169,7 @@ export function PauseOverlay({
           />
         </div>
 
-        {/* Utility actions moved out of top HUD */}
-        <div className="pause-utility-grid">
+        <div className="pause-utility-grid pause-utility-two">
           <button type="button" className="pause-util-btn" onClick={onToggleCamera}>
             <Eye size={15} />
             <span>{cameraMode === 'first_person' ? '1st Person' : '3rd Person'}</span>
@@ -108,13 +178,8 @@ export function PauseOverlay({
             <RotateCcw size={15} />
             <span>Reset Pos</span>
           </button>
-          <button type="button" className="pause-util-btn" onClick={onReturnToLobby}>
-            <Home size={15} />
-            <span>Lobby</span>
-          </button>
         </div>
 
-        {/* Clean Controls Card */}
         <div className="pause-controls-card">
           <div className="pause-controls-title">Controls</div>
           <div className="pause-controls-grid">
@@ -126,6 +191,11 @@ export function PauseOverlay({
             ))}
           </div>
         </div>
+
+        <button type="button" className="pause-quit-btn" onClick={onReturnToLobby}>
+          <LogOut size={15} />
+          <span>Quit Game</span>
+        </button>
 
         {import.meta.env.DEV && (
           <button
@@ -141,12 +211,6 @@ export function PauseOverlay({
           </button>
         )}
       </div>
-
-      {settingsOpen && (
-        <SettingsDrawer
-          onClose={onCloseSettings}
-          onProfileChanged={onProfileChanged}
-        />
       )}
     </div>
   );

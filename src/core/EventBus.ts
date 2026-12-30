@@ -50,6 +50,10 @@ export type GameEventMap = {
   OPEN_CUSTOMIZER: undefined;
   ENTER_INTERIOR: { interiorId: string };
   EXIT_INTERIOR: undefined;
+  EMOTE_TRIGGER: { emote: 'wave' | 'cheer' | 'spin' };
+  SUNBIT_COLLECTED: { amount: number; combo: number };
+  SKYRAIL_OPEN: undefined;
+  SKYRAIL_CLOSE: undefined;
 };
 
 type Listener<T> = (payload: T) => void;

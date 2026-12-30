@@ -39,6 +39,8 @@ export interface InputState {
   aimActive: boolean;
   /** True while ranged fire is held or pressed. */
   fireHeld: boolean;
+  /** True when mobile thumbstick is pushed onto its outer sprint rim (> 82%). */
+  sprinting: boolean;
   /** Edge-triggered toggle for 1st-person / 3rd-person view. */
   toggleFirstPerson: boolean;
   /** Currently active input modality (auto-switches on interaction). */
@@ -98,6 +100,7 @@ export class InputController {
   // Touch adapter state
   private touchMoveX = 0;
   private touchMoveY = 0;
+  private touchSprint = false;
   private touchAimToggled = false;
   private touchFireHeld = false;
   private touchSwordBuffered = false;
@@ -144,6 +147,7 @@ export class InputController {
     explicitSword: false,
     aimActive: false,
     fireHeld: false,
+    sprinting: false,
     toggleFirstPerson: false,
     activeInputMode: 'keyboard_mouse',
     zoomDelta: 0,
@@ -254,9 +258,19 @@ export class InputController {
    * Touch Adapter API (called from TouchControlsUI)
    * ========================================================= */
 
-  public setTouchMove(x: number, y: number): void {
+  public setTouchMove(x: number, y: number, sprinting = false): void {
     this.touchMoveX = x;
     this.touchMoveY = y;
+    this.touchSprint = sprinting;
+    this.setActiveInputMode('touch');
+  }
+
+  public setTouchSprint(sprinting: boolean): void {
+    this.touchSprint = sprinting;
+  }
+
+  public queueTouchSwapWeapon(): void {
+    this.bufferAction('weaponToggle');
     this.setActiveInputMode('touch');
   }
 
@@ -476,6 +490,7 @@ export class InputController {
     this.state.explicitSword = gpSword || this.touchSwordBuffered;
     this.state.aimActive = aimActive || this.touchFireHeld;
     this.state.fireHeld = fireHeld;
+    this.state.sprinting = this.touchSprint;
     this.state.toggleFirstPerson = this.state.actions.toggleFirstPerson.buffered;
     this.state.activeInputMode = this.activeInputMode;
 

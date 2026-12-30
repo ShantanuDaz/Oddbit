@@ -9,6 +9,7 @@ import type { InputController, InputState } from '../controls/InputController';
 import type { Hero } from '../entities/Hero';
 import type { LoadedLevel } from '../game/world/LoreTablet';
 import type { ParticleSystem } from '../graphics/ParticleSystem';
+import { CoopService } from '../network/CoopService';
 import { EventBus } from './EventBus';
 import { distSqXZ } from './Physics';
 
@@ -104,7 +105,8 @@ export class CombatRunner {
         hero,
         cameraRig,
         level.targets,
-        level.platformMeshes
+        level.platformMeshes,
+        isTouchMode
       );
 
       // Allow Space Gun shots to launch interactive physics balls!
@@ -170,6 +172,14 @@ export class CombatRunner {
         }
       );
       combatVfx.spawnMuzzleFlash(shot.muzzlePos, shot.direction, beamColor);
+      CoopService.sendGunShot(
+        shot.muzzlePos.x,
+        shot.muzzlePos.y,
+        shot.muzzlePos.z,
+        shot.direction.x,
+        shot.direction.y,
+        shot.direction.z,
+      );
       this.combatFeedback.onLaserShot(cameraRig);
       EventBus.emit('INPUT_ACTION', { action: 'SEVER' });
       return 0;
@@ -198,6 +208,7 @@ export class CombatRunner {
         swing.yaw,
         swing.comboStep
       );
+      CoopService.sendSwordAttack(swing.comboStep, swing.yaw);
 
       const fwdX = Math.sin(swing.yaw);
       const fwdZ = Math.cos(swing.yaw);

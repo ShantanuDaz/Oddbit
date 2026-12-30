@@ -1,18 +1,24 @@
-/* Mobile Touch Controls & Responsive Breakpoints */
+/* Storybook Cream Mobile Touch Controls — 50/50 Split, Top-Center Weapon Pill & Vertical Rail */
 .mobile-overlay {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
   z-index: 20;
   pointer-events: none;
   touch-action: none;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  overscroll-behavior: none;
 }
 
 .touch-zone-left {
   pointer-events: auto;
   position: fixed;
   left: 0;
-  top: 84px;
+  top: 64px;
   bottom: 0;
   width: 50vw;
   touch-action: none;
@@ -21,204 +27,338 @@
 .touch-zone-right {
   pointer-events: auto;
   position: fixed;
+  left: 50vw;
   right: 0;
-  top: 84px;
+  top: 64px;
   bottom: 0;
-  width: 50vw;
   touch-action: none;
 }
 
-.touch-view-toggle {
+/* Top-Center Segmented Weapon Toggle Pill ([Sword | Gun]) */
+.touch-weapon-pill {
   pointer-events: auto;
   position: fixed;
-  top: max(76px, calc(env(safe-area-inset-top) + 64px));
-  right: max(14px, env(safe-area-inset-right));
-  display: flex;
+  top: max(10px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 26;
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 7px 11px;
+  gap: 3px;
+  height: 36px;
+  padding: 3px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: rgba(15, 23, 42, 0.62);
-  backdrop-filter: blur(8px);
-  color: #e2e8f0;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  background: rgba(255, 250, 240, 0.92);
+  border: 2px solid rgba(214, 195, 165, 0.92);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 4px 0 rgba(180, 155, 120, 0.35), 0 8px 20px rgba(30, 41, 59, 0.14);
   touch-action: none;
-  user-select: none;
-  -webkit-touch-callout: none;
 }
 
+.touch-weapon-seg {
+  width: 34px;
+  height: 26px;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  touch-action: none;
+  transition: background 140ms ease, color 140ms ease, transform 100ms ease;
+}
+
+.touch-weapon-seg.active {
+  background: #f97316;
+  color: #fffdf8;
+  box-shadow: 0 2px 6px rgba(249, 115, 22, 0.4);
+}
+
+/* Gentle Portrait Orientation Hint */
+.touch-portrait-banner {
+  pointer-events: auto;
+  position: fixed;
+  top: max(62px, calc(env(safe-area-inset-top) + 52px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100vw - 24px);
+  padding: 8px 10px 8px 14px;
+  border-radius: 999px;
+  background: rgba(255, 250, 240, 0.94);
+  border: 2px solid rgba(214, 195, 165, 0.9);
+  box-shadow: 0 4px 0 rgba(180, 155, 120, 0.35), 0 8px 20px rgba(30, 41, 59, 0.16);
+  backdrop-filter: blur(10px);
+  color: #1e293b;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.touch-portrait-icon {
+  color: #f59e0b;
+  flex-shrink: 0;
+}
+
+.touch-portrait-dismiss {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1.5px solid rgba(214, 195, 165, 0.9);
+  background: #fffdf8;
+  color: #1e293b;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+/* Appear-on-Touch Floating Move Stick (strictly anchored on bottom-left at rest) */
 .touch-stick {
   pointer-events: none;
   position: fixed;
   width: 112px;
   height: 112px;
-  margin-left: -56px;
-  margin-top: -56px;
-  left: 84px;
-  top: calc(100vh - 84px);
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(20, 23, 28, 0.45);
-  backdrop-filter: blur(6px);
+  border: 2px solid rgba(214, 195, 165, 0.9);
+  background: rgba(255, 250, 240, 0.72);
+  backdrop-filter: blur(8px);
+  box-shadow:
+    0 4px 0 rgba(180, 155, 120, 0.25),
+    0 8px 18px rgba(30, 41, 59, 0.14);
   display: flex;
   align-items: center;
   justify-content: center;
-  opacity: 0;
-  transition: opacity 140ms ease;
+  transition: opacity 160ms ease, border-color 140ms ease, box-shadow 140ms ease;
   touch-action: none;
 }
 
+.touch-stick.resting {
+  left: calc(28px + env(safe-area-inset-left));
+  bottom: calc(28px + env(safe-area-inset-bottom));
+  opacity: 0.22;
+}
+
 .touch-stick.active {
-  opacity: 1;
+  margin-left: -56px;
+  margin-top: -56px;
+  opacity: 0.96;
+}
+
+.touch-stick.sprinting {
+  border-color: #f59e0b;
+  box-shadow:
+    0 0 0 5px rgba(245, 158, 11, 0.28),
+    0 0 22px rgba(245, 158, 11, 0.45),
+    0 4px 0 rgba(180, 120, 30, 0.3);
 }
 
 .touch-knob {
-  width: 44px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.38);
-  background: rgba(255, 255, 255, 0.16);
+  border: 2.5px solid #fff8eb;
+  background: linear-gradient(180deg, #fb923c 0%, #f97316 100%);
+  box-shadow: 0 3px 0 rgba(194, 65, 12, 0.45), 0 6px 14px rgba(30, 41, 59, 0.2);
 }
 
-.touch-arc {
-  pointer-events: auto;
+/* Vertical Right-Side Control Rail (2 buttons: ATTACK/FIRE over JUMP/JET) */
+.touch-rail {
+  pointer-events: none;
   position: fixed;
-  right: max(20px, env(safe-area-inset-right));
-  bottom: max(20px, env(safe-area-inset-bottom));
-  width: 170px;
-  height: 170px;
+  right: calc(20px + env(safe-area-inset-right));
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 18px;
   touch-action: none;
 }
 
 .touch-btn {
-  position: absolute;
+  pointer-events: auto;
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: 2px;
   border-radius: 999px;
-  backdrop-filter: blur(6px);
-  border: 1px solid rgba(255, 255, 255, 0.22);
-  background: rgba(20, 23, 28, 0.56);
-  color: #f1f5f9;
+  background: rgba(255, 250, 240, 0.92);
+  border: 2px solid rgba(214, 195, 165, 0.95);
+  backdrop-filter: blur(10px);
+  color: #1e293b;
   font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+  box-shadow:
+    0 4px 0 rgba(180, 155, 120, 0.4),
+    0 8px 18px rgba(30, 41, 59, 0.16);
   touch-action: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  transition: transform 90ms ease, background 120ms ease, border-color 120ms ease, box-shadow 120ms ease;
 }
 
+.touch-btn.held,
 .touch-btn:active {
-  background: rgba(38, 44, 54, 0.78);
+  transform: translateY(2px) scale(0.95);
 }
 
-.touch-btn.sword-primary {
-  width: 76px;
-  height: 76px;
-  right: 0;
-  bottom: 0;
-  border-color: rgba(46, 230, 214, 0.72);
-  background: rgba(14, 116, 144, 0.56);
-  box-shadow: 0 0 18px rgba(46, 230, 214, 0.28);
+/* Upper Button: ATTACK / FIRE (68px, inset 16px from right edge for 360° thumb clearance) */
+.touch-atk-btn {
+  width: 68px;
+  height: 68px;
+  margin-right: 16px;
+  border-color: rgba(249, 115, 22, 0.72);
+  color: #c2410c;
 }
 
-.touch-btn.fire-drag {
-  width: 62px;
-  height: 62px;
-  right: 8px;
-  bottom: 90px;
-  border-color: rgba(251, 146, 60, 0.7);
-  background: rgba(154, 52, 18, 0.5);
+.touch-atk-btn.sword {
+  background: linear-gradient(180deg, #fffdf8 0%, #fef3e2 100%);
+}
+
+.touch-atk-btn.gun {
+  background: linear-gradient(180deg, #fffdf8 0%, #e0f2fe 100%);
+  border-color: rgba(14, 165, 233, 0.78);
+  color: #0369a1;
+}
+
+.touch-atk-btn.drag-aiming {
+  border-color: #f97316;
+  box-shadow:
+    0 0 0 7px rgba(249, 115, 22, 0.24),
+    0 0 24px rgba(14, 165, 233, 0.45),
+    0 4px 0 rgba(180, 155, 120, 0.4);
+  transform: scale(1.04);
+}
+
+/* Subtle 4-way micro-chevron ticks hinting Drag-to-Aim on Space Gun */
+.touch-aim-chevrons {
+  position: absolute;
+  inset: 4px;
+  pointer-events: none;
+}
+
+.touch-aim-chevrons i {
+  position: absolute;
+  width: 5px;
+  height: 5px;
+  border-top: 1.8px solid rgba(3, 105, 161, 0.55);
+  border-left: 1.8px solid rgba(3, 105, 161, 0.55);
+}
+
+.touch-aim-chevrons .chev-n { top: 0; left: 50%; transform: translateX(-50%) rotate(45deg); }
+.touch-aim-chevrons .chev-s { bottom: 0; left: 50%; transform: translateX(-50%) rotate(-135deg); }
+.touch-aim-chevrons .chev-w { left: 0; top: 50%; transform: translateY(-50%) rotate(-45deg); }
+.touch-aim-chevrons .chev-e { right: 0; top: 50%; transform: translateY(-50%) rotate(135deg); }
+
+/* Lower Anchor: JUMP / JET (74px, bottom-right corner) */
+.touch-jump-btn {
+  width: 74px;
+  height: 74px;
+  border: none;
+}
+
+.touch-jump-btn.airborne {
+  color: #c2410c;
+}
+
+.touch-jump-btn.active {
+  background: linear-gradient(180deg, #fffdf8 0%, #fef3c7 100%);
+  box-shadow:
+    0 0 0 5px rgba(245, 158, 11, 0.28),
+    0 4px 0 rgba(180, 120, 30, 0.35),
+    0 8px 20px rgba(30, 41, 59, 0.16);
+}
+
+.touch-jump-btn.drag-steering {
+  box-shadow:
+    0 0 0 7px rgba(245, 158, 11, 0.3),
+    0 0 24px rgba(249, 115, 22, 0.42),
+    0 4px 0 rgba(180, 120, 30, 0.35);
+}
+
+.touch-aim-chevrons.jet-chevrons i {
+  border-top-color: rgba(194, 65, 12, 0.55);
+  border-left-color: rgba(194, 65, 12, 0.55);
+}
+
+.touch-fuel-ring {
+  position: absolute;
+  inset: -2px;
+  width: calc(100% + 4px);
+  height: calc(100% + 4px);
+  transform: rotate(-90deg);
+  pointer-events: none;
+}
+
+.touch-fuel-track {
+  fill: none;
+  stroke: rgba(214, 195, 165, 0.55);
+  stroke-width: 5;
+}
+
+.touch-fuel-progress {
+  fill: none;
+  stroke: #0ea5e9;
+  stroke-width: 5;
+  stroke-linecap: round;
+  transition: stroke-dashoffset 60ms linear, stroke 140ms ease;
+}
+
+.touch-jump-btn.active .touch-fuel-progress {
+  stroke: #f59e0b;
+}
+
+.touch-jump-btn.low .touch-fuel-progress {
+  stroke: #ef4444;
+  animation: touch-fuel-pulse 0.55s ease-in-out infinite alternate;
+}
+
+@keyframes touch-fuel-pulse {
+  from { opacity: 0.55; }
+  to { opacity: 1; }
+}
+
+/* Contextual INTERACT Pill (left of vertical rail, bottom: 24px) */
+.touch-interact-pill {
+  pointer-events: auto;
+  position: fixed;
+  right: max(116px, calc(env(safe-area-inset-right) + 106px));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  z-index: 25;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #fff8dc 0%, #fde68a 100%);
+  border: 2px solid #f59e0b;
+  color: #1e293b;
+  font-size: 12.5px;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow:
+    0 4px 0 rgba(180, 120, 20, 0.35),
+    0 8px 18px rgba(30, 41, 59, 0.18);
   touch-action: none;
+  user-select: none;
+  animation: touch-pill-pop 0.22s cubic-bezier(0.2, 1.35, 0.4, 1);
 }
 
-.touch-btn.fire-drag.active {
-  background: rgba(234, 88, 12, 0.76);
-  box-shadow: 0 0 18px rgba(251, 146, 60, 0.55);
-  transform: scale(0.95);
+.touch-interact-pill:active {
+  transform: translateY(2px) scale(0.96);
 }
 
-.touch-btn.aim-toggle {
-  width: 52px;
-  height: 52px;
-  right: 82px;
-  bottom: 98px;
-  border-color: rgba(255, 255, 255, 0.28);
-}
-
-.touch-btn.aim-toggle.active {
-  border-color: #2ee6d6;
-  background: rgba(46, 230, 214, 0.32);
-  box-shadow: 0 0 14px rgba(46, 230, 214, 0.45);
-  color: #ffffff;
-}
-
-.touch-btn.sever {
-  right: 0;
-  bottom: 0;
-  width: 78px;
-  height: 78px;
-}
-
-.touch-btn.jump {
-  right: 76px;
-  bottom: 64px;
-  width: 62px;
-  height: 62px;
-}
-
-.touch-btn.dodge {
-  right: 92px;
-  bottom: 2px;
-  width: 56px;
-  height: 56px;
-}
-
-.touch-btn.read {
-  right: 12px;
-  bottom: 92px;
-  width: 54px;
-  height: 54px;
-  border-color: rgba(224, 159, 90, 0.55);
-}
-
-@media (max-width: 520px) and (orientation: portrait) {
-  .touch-arc {
-    right: max(14px, env(safe-area-inset-right));
-    bottom: max(22px, env(safe-area-inset-bottom));
-    transform: scale(0.94);
-    transform-origin: bottom right;
-  }
+@keyframes touch-pill-pop {
+  from { opacity: 0; transform: translateY(8px) scale(0.9); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
 @media (max-width: 680px) {
   .setup-grid {
     grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 720px) {
-  .hud-top {
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 8px 10px;
-  }
-  .hud-stats {
-    flex-wrap: wrap;
-    gap: 6px;
-    padding: 6px 8px;
-  }
-  .hud-sound-bar {
-    display: none;
-  }
-  .interact-prompt,
-  .tutorial-prompt {
-    bottom: 244px;
-  }
-  .story-caption {
-    bottom: 280px;
   }
 }

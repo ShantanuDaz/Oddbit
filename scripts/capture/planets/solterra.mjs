@@ -74,17 +74,18 @@ export const scenarios = {
       await h.enterGame(page);
       await h.setTimeOfDay(page, 10.2);
 
-      // 2. Walk around Fountain Square & past curbside streetlamps / parked cars (Morning light)
+      // 2. Close-up face-on Hero shot in sunlit Fountain Square, then stroll
       await h.teleport(page, 0, 34, 0);
-      await h.walk(page, ['KeyW'], 2200);
-      await h.panCamera(page, 0, 0.85, -0.08, 1600);
-      await h.teleport(page, -34, -2.5, Math.PI / 2);
+      await h.panCamera(page, Math.PI, Math.PI + 0.35, -0.04, 1800);
+      await h.panCamera(page, 0, 0.5, -0.08, 1200);
       await h.walk(page, ['KeyW'], 1800);
 
-      // 3. Golden Sunset (17.8) stroll through Lantern Alley (sunbeams + glowing string lights)
+      // 3. Sustained 3s Jetpack flight over Sunbeam Boulevard / Lantern Alley (golden sunset)
       await h.setTimeOfDay(page, 17.8);
+      await h.teleport(page, 0, 12, 0);
+      await h.jetpackFly(page, 3100, true);
       await h.teleport(page, 54, -28, Math.PI);
-      await h.walk(page, ['KeyW'], 3400);
+      await h.walk(page, ['KeyW'], 2600);
 
       // 4. Walk up Terrace Lane to Hero's Terrace Home front door, enter interior, rest on Bed & exit
       await h.setTimeOfDay(page, 10.2);

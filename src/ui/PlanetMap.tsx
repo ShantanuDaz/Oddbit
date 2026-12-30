@@ -4,6 +4,7 @@ import type { LevelDefinition } from '../core/types';
 import { SOLTERRA_BLUEPRINT } from '../game/planets/solterra/macro-map';
 import type { ContinentDef } from '../game/world/BlueprintTypes';
 import { useGameStore, type ActiveWaypoint } from '../state/useGameStore';
+import { BackButton } from './common/BackButton';
 import {
   getBaseScale,
   pickAtlasTarget,
@@ -336,6 +337,7 @@ export function PlanetMap({
       <div className="atlas-shell" onClick={(e) => e.stopPropagation()}>
         <div className="atlas-topbar">
           <div className="atlas-title-group">
+            <BackButton onClick={onClose} ariaLabel="Close Atlas" />
             <span className="atlas-compass-badge"><Compass size={18} /></span>
             <div>
               <h2>{blueprint.name} World Atlas</h2>

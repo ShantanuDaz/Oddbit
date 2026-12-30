@@ -1,270 +1,255 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Play, Settings, User, Users, X } from 'lucide-react';
-import type { HeroConfig } from '../core/types';
-import { PeerManager } from '../network/PeerManager';
+import { Play, Settings, Sparkles } from 'lucide-react';
+import { parseRoomInput } from '../network/CoopProtocol';
+import { CoopService } from '../network/CoopService';
 import { useGameStore } from '../state/useGameStore';
+import type { JourneyRecord } from '../storage/OddbitDB';
 import { SettingsDrawer } from './SettingsDrawer';
+import { BackButton } from './common/BackButton';
+import { CrewReadyModal } from './lobby/CrewReadyModal';
+import { LobbyGlobe } from './lobby/LobbyGlobe';
+import { StartJourneyModal } from './lobby/StartJourneyModal';
 
 interface LobbyUIProps {
   onBeginJourney: (continueFromSave: boolean) => void;
   onProfileChanged: () => void;
-  onGuestJoined: (peerId: string, config?: Partial<HeroConfig>) => void;
-  onGuestLeft: (peerId: string) => void;
 }
 
-/**
- * Minimal Live 3D Title Overlay & Party Selection Drawer (2-5 Players via PeerJS).
- * Floats cleanly over the open sky of Level 0 without opaque SaaS boxes.
- */
-export function LobbyUI({
-  onBeginJourney,
-  onProfileChanged,
-  onGuestJoined,
-  onGuestLeft,
-}: LobbyUIProps) {
-  const profile = useGameStore((s) => s.profile);
+export function LobbyUI({ onBeginJourney, onProfileChanged }: LobbyUIProps) {
+  const personalProfile = useGameStore((s) => s.personalProfile);
+  const heroAppearance = useGameStore((s) => s.heroAppearance);
+  const journeys = useGameStore((s) => s.journeys);
+  const createJourney = useGameStore((s) => s.createJourney);
+  const touchJourneyPlayed = useGameStore((s) => s.touchJourneyPlayed);
+  const removeJourney = useGameStore((s) => s.removeJourney);
+  const setCharacterStudioOpen = useGameStore((s) => s.setCharacterStudioOpen);
 
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [partyMode, setPartyMode] = useState(false);
-
-  const [roomCode, setRoomCode] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
-  const [joinCode, setJoinCode] = useState('');
-  const [netStatus, setNetStatus] = useState<string | null>(null);
-  const [partyCount, setPartyCount] = useState(1);
-
-  const peerRef = useRef<PeerManager | null>(null);
-  const hasContinueSave = false;
+  const [startModalOpen, setStartModalOpen] = useState(false);
+  const globeHostRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    const host = globeHostRef.current;
+    if (!host) return;
+    const globe = new LobbyGlobe(host);
+    const onResize = () => globe.resize();
+    window.addEventListener('resize', onResize);
     return () => {
-      peerRef.current?.dispose();
-      peerRef.current = null;
+      window.removeEventListener('resize', onResize);
+      globe.dispose();
     };
   }, []);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [readyCheckJourney, setReadyCheckJourney] = useState<JourneyRecord | null>(null);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [inviteRoomId, setInviteRoomId] = useState<string | null>(() => {
+    if (typeof window === 'undefined') return null;
+    const room = new URLSearchParams(window.location.search).get('room');
+    return room && room.trim() ? room.trim() : null;
+  });
 
-  const ensurePeer = () => {
-    if (peerRef.current) return peerRef.current;
-    const pm = new PeerManager({
-      onPeerConnected: (peerId) => {
-        setPartyCount(pm.getConnectedCount());
-        onGuestJoined(peerId);
-      },
-      onPeerDisconnected: (peerId) => {
-        setPartyCount(pm.getConnectedCount());
-        onGuestLeft(peerId);
-      },
-      onReliableEvent: (ev, fromPeerId) => {
-        if (ev.type === 'JOIN_CONFIG') {
-          onGuestJoined(fromPeerId, ev.config);
-        } else if (ev.type === 'LEVEL_TRANSITION') {
-          onBeginJourney(false);
-        }
-      },
-    });
-    peerRef.current = pm;
-    return pm;
+  const clearRoomQueryParam = () => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.has('room')) {
+      url.searchParams.delete('room');
+      window.history.replaceState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    }
   };
 
-  const handleHostRoom = async () => {
+  const connectAsGuest = async (rawRoomId: string) => {
+    const roomId = parseRoomInput(rawRoomId);
+    if (!roomId) {
+      setStatusMessage('Please paste a valid invite link or Journey ID.');
+      return;
+    }
+    setBusy(true);
+    setStatusMessage('Connecting to Host…');
     try {
-      setNetStatus('Opening Resonance room...');
-      const pm = ensurePeer();
-      const shortCode = `ODDBIT-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-      const id = await pm.hostRoom(shortCode);
-      setRoomCode(id);
-      setNetStatus('Room open · Share code with up to 4 friends');
-    } catch {
-      setNetStatus('Could not open room. Check network.');
+      await CoopService.joinJourney(roomId);
+      setInviteRoomId(null);
+      setStartModalOpen(false);
+      clearRoomQueryParam();
+      onBeginJourney(true);
+    } catch (err) {
+      setStatusMessage(
+        err instanceof Error
+          ? err.message
+          : "Host isn't online right now — ask them to open this Journey first!",
+      );
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleJoinRoom = async () => {
-    const code = joinCode.trim();
-    if (!code) return;
+  const handlePlaySolo = async (name: string, privateOffline: boolean) => {
+    setBusy(true);
+    setStatusMessage(null);
     try {
-      setNetStatus('Connecting to host...');
-      const pm = ensurePeer();
-      await pm.joinRoom(code, {
-        id: 'local-hero',
-        name: profile.name,
-        resonanceColor: profile.glowColor,
-        cloakColor: profile.cloakColor,
-        outfitType: 'Poncho',
-        headStyle: profile.hoodStyle === 'crown' ? 'BotanistHat' : profile.hoodStyle === 'cowl' ? 'Goggles' : 'Hood',
-        weaponConduit: 'Staff',
-      });
-      setNetStatus(`Joined ${code}`);
-    } catch {
-      setNetStatus('Could not reach host code.');
+      const created = await createJourney({ name, mode: 'solo', privateOffline });
+      setStartModalOpen(false);
+      void CoopService.hostJourney(created);
+      onBeginJourney(false);
+    } finally {
+      setBusy(false);
     }
   };
 
-  const handleStart = (continueSave: boolean) => {
-    if (peerRef.current && roomCode) {
-      peerRef.current.sendReliableEvent({ type: 'LEVEL_TRANSITION', levelId: '00_home_planet' });
+  const handleCreateCrew = async (name: string) => {
+    setBusy(true);
+    setStatusMessage(null);
+    try {
+      const created = await createJourney({ name, mode: 'crew', privateOffline: false });
+      setStartModalOpen(false);
+      void CoopService.hostJourney(created);
+      setReadyCheckJourney(created);
+    } finally {
+      setBusy(false);
     }
-    onBeginJourney(continueSave);
+  };
+
+  const handleOpenJourney = async (journey: JourneyRecord) => {
+    setStatusMessage(null);
+    const isHost = journey.hostPlayerId === personalProfile.playerId;
+    if (isHost) {
+      const updated = (await touchJourneyPlayed(journey.id)) ?? journey;
+      void CoopService.hostJourney(updated);
+      setStartModalOpen(false);
+      if (updated.mode === 'crew' && updated.crewMembers.length > 1) {
+        setReadyCheckJourney(updated);
+        return;
+      }
+      onBeginJourney(true);
+      return;
+    }
+    await connectAsGuest(journey.id);
   };
 
   return (
-    <div className="lobby-overlay">
-      {/* Floating Title & Minimal Action Row over Open Sky */}
-      <div className="lobby-sky-header">
-        <h1 className="lobby-title">ODDBIT</h1>
-        <div className="lobby-actions">
+    <div className="lobby-overlay minimal-title-overlay">
+      {/* Top-Right ONLY: Hero Badge + Settings */}
+      <div className="title-top-right">
+        <div className="storybook-hero-pill">
+          <span
+            className="storybook-hero-swatch"
+            style={{ background: heroAppearance.tunicColor }}
+          />
+          <span>{heroAppearance.displayName}</span>
+        </div>
+        <button
+          type="button"
+          className="lobby-icon-btn title-settings-btn"
+          title="Settings"
+          aria-label="Settings"
+          onClick={() => {
+            setStartModalOpen(false);
+            setSettingsOpen(true);
+          }}
+        >
+          <Settings size={17} />
+        </button>
+      </div>
+
+      {/* Pure Floating Center Stack (No boxy white card!) */}
+      <div className="title-center-stack">
+        <div className="lobby-brand-lockup">
+          <div className="lobby-globe-container" ref={globeHostRef} />
+          <h1 className="lobby-title title-logo-clean">ODDBIT</h1>
+        </div>
+        <div className="title-primary-buttons">
           <button
             type="button"
-            className="lobby-pill-btn primary"
+            className="lobby-pill-btn primary title-cta-btn"
             onClick={() => {
+              setStatusMessage(null);
               setSettingsOpen(false);
-              setDrawerOpen((v) => !v);
+              setStartModalOpen(true);
             }}
           >
-            <Play size={15} />
-            Play
+            <Play size={16} />
+            Start a Journey
           </button>
-
-          {hasContinueSave && (
-            <button
-              type="button"
-              className="lobby-pill-btn"
-              onClick={() => handleStart(true)}
-            >
-              Continue
-            </button>
-          )}
-
           <button
             type="button"
-            className="lobby-icon-btn"
-            title="Settings & Customize"
-            aria-label="Settings"
+            className="lobby-pill-btn title-secondary-btn"
             onClick={() => {
-              setDrawerOpen(false);
-              setSettingsOpen((v) => !v);
+              setStartModalOpen(false);
+              setSettingsOpen(false);
+              setCharacterStudioOpen(true);
             }}
           >
-            <Settings size={16} />
+            <Sparkles size={15} />
+            Customize Hero
           </button>
         </div>
       </div>
 
-      {/* Compact Party Selection Drawer */}
-      {drawerOpen && (
-        <div className="lobby-drawer lobby-play-drawer">
-          <div className="lobby-drawer-head">
-            <span>Choose Your Mode</span>
-            <button
-              type="button"
-              className="lobby-close-x"
-              onClick={() => setDrawerOpen(false)}
-              aria-label="Close"
-            >
-              <X size={15} />
-            </button>
-          </div>
+      {startModalOpen && (
+        <StartJourneyModal
+          journeys={journeys}
+          localPlayerId={personalProfile.playerId}
+          defaultHeroName={heroAppearance.displayName}
+          busy={busy}
+          statusMessage={statusMessage}
+          onClose={() => setStartModalOpen(false)}
+          onPlaySolo={(name, offline) => void handlePlaySolo(name, offline)}
+          onCreateCrew={(name) => void handleCreateCrew(name)}
+          onJoinCrew={(code) => void connectAsGuest(code)}
+          onOpenJourney={(j) => void handleOpenJourney(j)}
+          onDeleteJourney={(id) => void removeJourney(id)}
+        />
+      )}
 
-          <div className="lobby-mode-row">
-            <button
-              type="button"
-              className={`lobby-mode-btn ${!partyMode ? 'active' : ''}`}
-              onClick={() => {
-                setPartyMode(false);
-                handleStart(false);
-              }}
-            >
-              <span className="lobby-mode-icon solo">
-                <User size={22} strokeWidth={2.4} />
-              </span>
-              <div className="lobby-mode-text">
-                <strong>Play Solo</strong>
-                <span>Explore alone</span>
-              </div>
-            </button>
-
-            <button
-              type="button"
-              className={`lobby-mode-btn ${partyMode ? 'active' : ''}`}
-              onClick={() => setPartyMode((v) => !v)}
-            >
-              <span className="lobby-mode-icon group">
-                <Users size={22} strokeWidth={2.4} />
-              </span>
-              <div className="lobby-mode-text">
-                <strong>Play Group</strong>
-                <span>2–5 Co-op</span>
-              </div>
-            </button>
-          </div>
-
-          {partyMode && (
-            <div className="lobby-party-panel">
-              <div className="lobby-party-row lobby-party-host-row">
-                <button
-                  type="button"
-                  className="lobby-party-btn host"
-                  onClick={() => void handleHostRoom()}
-                >
-                  Host Room
-                </button>
-                {roomCode && (
-                  <button
-                    type="button"
-                    className="lobby-code-chip"
-                    onClick={() => {
-                      void navigator.clipboard?.writeText(roomCode);
-                      setCopied(true);
-                      window.setTimeout(() => setCopied(false), 1600);
-                    }}
-                    title="Copy Room Code"
-                  >
-                    <span>{copied ? 'Copied!' : roomCode}</span>
-                    {copied ? <Check size={13} /> : <Copy size={13} />}
-                  </button>
-                )}
-              </div>
-
-              <div className="lobby-party-divider">
-                <span>or join a friend</span>
-              </div>
-
-              <div className="lobby-party-row">
-                <input
-                  className="lobby-input"
-                  placeholder="Room code (e.g. ODDBIT-XXXX)"
-                  value={joinCode}
-                  onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
-                />
-                <button
-                  type="button"
-                  className="lobby-party-btn join"
-                  onClick={() => void handleJoinRoom()}
-                >
-                  Join
-                </button>
-              </div>
-
-              <div className="lobby-net-meta">
-                <span className="lobby-party-count">Party: {partyCount}/5</span>
-                {netStatus && <span className="lobby-net-status">{netStatus}</span>}
-              </div>
-
+      {inviteRoomId && !readyCheckJourney && (
+        <div className="journey-modal-backdrop">
+          <div className="journey-modal-card invite-card">
+            <div className="storybook-mode-topbar">
+              <BackButton
+                onClick={() => {
+                  setInviteRoomId(null);
+                  clearRoomQueryParam();
+                }}
+              />
+              <h3 className="storybook-mode-title">You&apos;re Invited!</h3>
+              <span className="storybook-topbar-spacer" aria-hidden="true" />
+            </div>
+            <p className="journey-modal-sub">
+              Joining as <strong>{heroAppearance.displayName}</strong> ·{' '}
               <button
                 type="button"
-                className="lobby-pill-btn primary lobby-begin-btn"
-                onClick={() => handleStart(false)}
+                className="invite-link-inline"
+                onClick={() => setCharacterStudioOpen(true)}
               >
-                <Play size={15} />
-                Begin Journey
+                Customize Hero
               </button>
-            </div>
-          )}
+            </p>
+            {statusMessage && <div className="journey-status-banner">{statusMessage}</div>}
+            <button
+              type="button"
+              className="journey-emerald-btn full-w"
+              disabled={busy}
+              onClick={() => void connectAsGuest(inviteRoomId)}
+            >
+              {busy ? 'Connecting…' : 'Join Journey'}
+            </button>
+          </div>
         </div>
       )}
 
-      {/* Compact Scrollable In-World Settings & Traveler Customizer */}
+      {readyCheckJourney && (
+        <CrewReadyModal
+          journey={readyCheckJourney}
+          onStart={() => {
+            setReadyCheckJourney(null);
+            onBeginJourney(true);
+          }}
+          onCancel={() => {
+            CoopService.disconnect();
+            setReadyCheckJourney(null);
+            setStartModalOpen(true);
+          }}
+        />
+      )}
+
       {settingsOpen && (
         <SettingsDrawer
           onClose={() => setSettingsOpen(false)}

@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Rocket, X } from 'lucide-react';
+import { Rocket } from 'lucide-react';
 import type { NpcActionDef } from '../core/types';
+import { BackButton } from './common/BackButton';
 
 interface NpcDialogueProps {
   name: string;
@@ -23,12 +24,14 @@ export function NpcDialogue({ name, role, lines, actions, onAction, onClose }: N
       style={{
         position: 'fixed',
         left: '50%',
-        bottom: 52,
+        bottom: 'max(16px, env(safe-area-inset-bottom))',
         transform: 'translateX(-50%)',
         zIndex: 70,
-        width: 'min(92vw, 560px)',
+        width: 'min(94vw, 560px)',
+        maxHeight: 'calc(100dvh - 76px)',
+        overflowY: 'auto',
         borderRadius: 18,
-        padding: '16px 20px',
+        padding: '14px 16px',
         background: 'rgba(18, 26, 34, 0.92)',
         border: '1px solid rgba(46, 230, 214, 0.35)',
         boxShadow: '0 16px 40px rgba(0, 0, 0, 0.42)',
@@ -42,21 +45,17 @@ export function NpcDialogue({ name, role, lines, actions, onAction, onClose }: N
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'space-between',
+          gap: 10,
           marginBottom: 8,
         }}
       >
-        <div>
-          <span style={{ fontWeight: 700, fontSize: 15, color: '#f5b963' }}>{name}</span>
-          <span style={{ fontSize: 12, opacity: 0.7, marginLeft: 8 }}>{role}</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <BackButton onClick={onClose} ariaLabel="Close dialogue" />
+          <div>
+            <span style={{ fontWeight: 700, fontSize: 15, color: '#f5b963' }}>{name}</span>
+            <span style={{ fontSize: 12, opacity: 0.7, marginLeft: 8 }}>{role}</span>
+          </div>
         </div>
-        <button
-          type="button"
-          className="lobby-close-x"
-          onClick={onClose}
-          aria-label="Close dialogue"
-        >
-          <X size={15} />
-        </button>
       </div>
 
       <p style={{ fontSize: 14, lineHeight: 1.55, margin: '0 0 14px', color: '#eef3f5' }}>
